@@ -1,11 +1,16 @@
 import { useState } from "react";
-import { Link } from "react-router-dom";
-import { useCatalog } from "@/data/catalog";
+import { Link, useSearchParams } from "react-router-dom";
+import { shopCategory, useCatalog } from "@/data/catalog";
 import Icon from "@/components/Icon";
 import SEO from "@/components/SEO";
 import { ProductGrid } from "./Home";
 export default function Collections() {
-  const { products, colorWays } = useCatalog();
+  const { products, colorWays, ready } = useCatalog();
+  const [params, setParams] = useSearchParams();
+  const categories = ["Sheet sets", "Fitted sheets", "Pillowcases", "Bedding"]
+    .filter((value) => products.some((product) => shopCategory(product) === value));
+  const category = categories.find((value) => value === params.get("category")) ?? "";
+  const shown = category ? products.filter((product) => shopCategory(product) === category) : products;
   const [shadeName, setShadeName] = useState("");
   const shade = colorWays.find((c) => c.name === shadeName) ?? colorWays[0];
   const matching =
@@ -26,7 +31,18 @@ export default function Collections() {
         Build your bed in layers of Egyptian cotton. Choose a style to explore
         its sizes and shades.
       </p>
-      <ProductGrid />
+      <div className="collection-filters">
+        <nav className="options" aria-label="Filter by bedding type">
+          {["", ...categories].map((value) => (
+            <button type="button" key={value} aria-pressed={category === value}
+              onClick={() => setParams(value ? { category: value } : {}, { replace: true, preventScrollReset: true })}>
+              {value || "All bedding"}
+            </button>
+          ))}
+        </nav>
+        <p aria-live="polite">{ready ? `${shown.length} ${shown.length === 1 ? "product" : "products"}` : "Loading bedding…"}</p>
+      </div>
+      <ProductGrid products={shown} />
       {shade && (
       <section className="fabric collection-palette">
         <img

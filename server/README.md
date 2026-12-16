@@ -85,3 +85,9 @@ Config: `RESEND_API_KEY` (secret), `ORDER_EMAIL_FROM` (must be on a domain verif
 **Welcome offer.** Every new account (not the admin) gets a personal code `WELCOME11-XXXXXX`: 11% off, one use, no minimum, no expiry (`coupons.user_id` ties it to the account). It only works while signed in to that account, shows in the account's **Coupons** tab and flips to "Used" once redeemed (a cancelled or refunded order frees it again). The welcome email is queued for 2 minutes after sign-up and sent by the next cron run, so it arrives 2 to 7 minutes after sign-up. If `RESEND_API_KEY` is not set the code is still issued but no email is sent. The admin Coupons page lists only shared codes and shows issued/redeemed/discount totals for welcome offers.
 
 **Generate code.** In the admin Coupons form, **Generate** fills the code field with a random one such as `ECO-K7QP2M`. Anything already typed becomes the prefix (`DIWALI` → `DIWALI-K7QP2M`).
+
+## Amazon storefront catalog
+
+The storefront reads the US Amazon listings and FBA inventory using the existing SP-API credentials plus `SP_API_SELLER_ID`. The Cloudflare schedule refreshes both datasets every five minutes. Apply D1 migration `0009_amazon_catalog.sql` before deploying. Configure `SP_API_SELLER_ID` on the Worker alongside the other SP-API bindings.
+
+Run `node server/sync-amazon-catalog.mjs` with the root `.env` for a local sync. The admin **Products & SKUs** page also has **Sync from Amazon** and shows each parent, its child SKUs and the last FBA quantities. A failed sync leaves the last complete catalog available for browsing. Store checkout for these SKUs requires a snapshot less than 30 minutes old, fulfillable US stock and live MCF and Razorpay settings. The product page links to the selected Amazon child ASIN.

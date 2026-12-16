@@ -18,9 +18,10 @@ export function ProductList() {
   if (!data) return <Loading error={error} retry={reload} />;
   return (
     <>
-      <PageHead title="Products & SKUs" sub="Each product is a parent listing. Its SKUs are the sizes and colours customers can buy.">
+      <PageHead title="Products & SKUs" sub="View Amazon inventory and edit products managed in this store.">
         <Link className="btn primary" to="/admin/products/new">New product</Link>
       </PageHead>
+      <AmazonStock />
       <div className="card flush">
         <table className="tbl hover">
           <thead>
@@ -51,6 +52,74 @@ export function ProductList() {
         </table>
       </div>
     </>
+  );
+}
+
+type AmazonInventory = {
+  configured: boolean;
+  syncedAt: number | null;
+  fresh: boolean;
+  products: {
+    id: string;
+    name: string;
+    parentAsin?: string;
+    variants: {
+      sku: string; asin: string; size: string; color: string; pack?: number;
+      stock: number; amazonAvailable: boolean; priceCents?: number;
+    }[];
+  }[];
+};
+
+function AmazonStock() {
+  const { data, error, reload } = useLoad<AmazonInventory>("admin/amazon-catalog");
+  const [id, setId] = useState("");
+  const [busy, setBusy] = useState(false);
+  if (!data) return error ? <p role="alert">{error}</p> : null;
+  if (!data.configured && !data.syncedAt) return null;
+  const product = data.products.find((item) => item.id === id);
+  async function sync() {
+    setBusy(true);
+    try {
+      if (await run(() => api("admin/amazon-catalog/sync", {}), "Amazon catalog refreshed")) await reload();
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <section className="card">
+      <PageHead title="Amazon inventory" sub={data.syncedAt
+        ? `${data.products.length} products · ${data.fresh ? "Synced" : "Last snapshot"} ${new Date(data.syncedAt).toLocaleString()}`
+        : "Sync the US catalog to view Amazon stock."}>
+        {data.configured && <button className="btn" type="button" onClick={() => void sync()} disabled={busy}>
+          {busy ? "Syncing…" : "Sync from Amazon"}
+        </button>}
+      </PageHead>
+      {data.products.length > 0 && (
+        <Field label="Product">
+          <select value={id} onChange={(event) => setId(event.target.value)}>
+            <option value="">Choose a product</option>
+            {data.products.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
+          </select>
+        </Field>
+      )}
+      {product && (
+        <div className="amazon-stock-table">
+          <p>{product.parentAsin ? `Parent ASIN ${product.parentAsin} · ` : ""}{product.variants.length} SKUs</p>
+          <table className="tbl">
+            <thead><tr><th>Seller SKU</th><th>ASIN</th><th>Size</th><th>Colour</th><th>Pack</th><th>Price</th><th className="num">FBA units</th><th>Amazon</th></tr></thead>
+            <tbody>
+              {product.variants.map((item) => (
+                <tr key={item.sku}>
+                  <td>{item.sku}</td><td>{item.asin}</td><td>{item.size}</td><td>{item.color}</td><td>{item.pack ?? "—"}</td>
+                  <td>{item.priceCents === undefined ? "—" : usd(item.priceCents)}</td>
+                  <td className="num">{item.stock}</td><td>{item.amazonAvailable ? "Buyable" : "Unavailable"}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </section>
   );
 }
 

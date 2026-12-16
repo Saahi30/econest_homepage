@@ -3,7 +3,7 @@ import Razorpay from "razorpay";
 import { shippingCountries } from "../src/data/checkout.mjs";
 import { postcodes, validPhone } from "./shipping.mjs";
 import { quote } from "./coupons.mjs";
-import { queueMcf } from "./mcf.mjs";
+import { mcfConfig, queueMcf } from "./mcf.mjs";
 import { orderMilestone } from "./orders.mjs";
 import { addBusinessDays, trackToken } from "./order-core.mjs";
 import {
@@ -18,7 +18,7 @@ import {
 const currency = "USD";
 const minute = 60_000;
 const day = 1_440 * minute;
-const columns = "reference, razorpay_order_id, amount, currency, paid_at, razorpay_payment_id, sku";
+const columns = "reference, razorpay_order_id, amount, currency, paid_at, razorpay_payment_id, sku, amazon_sku";
 
 function credentials(env) {
   if (env?.RAZORPAY_KEY_ID?.startsWith("rzp_live_") && env.RAZORPAY_KEY_SECRET) {
@@ -29,7 +29,7 @@ function credentials(env) {
 export function liveOptions(env) {
   const account = credentials(env);
   return account && env.RAZORPAY_LIVE_CHECKOUT === "true"
-    ? { enabled: true, keyId: account.key_id }
+    ? { enabled: true, keyId: account.key_id, amazon: mcfConfig(env)?.mode === "live" }
     : { enabled: false };
 }
 
@@ -83,7 +83,7 @@ async function recordPaid(db, env, order, payment) {
     payment.id, now, addBusinessDays(now), order.razorpay_order_id,
   );
   // Only the call that marks the order paid takes stock, so retries and the reconciler never double count.
-  if (result.changes && order.sku)
+  if (result.changes && order.sku && !order.amazon_sku)
     await db.run("UPDATE variants SET stock=MAX(stock-1,0) WHERE sku=? AND stock IS NOT NULL", order.sku);
   // Same once-only guard: queue the order for Amazon MCF. The cron submits it, so a slow Amazon never delays payment confirmation.
   if (result.changes) {
@@ -115,18 +115,20 @@ export async function handleLiveCheckout(route, data, requestHeaders, headers, {
 
   if (route === "/api/create-order") {
     if (!liveOptions(env).enabled) return json({ error: "Live checkout is unavailable." }, 503);
-    const { productId, size, color } = data;
+    const { productId, sku, size, color } = data;
     const shipping = readShipping(data.shipping);
     if (!shipping) return json({ error: "Check your shipping address, postal code and contact details." }, 400);
     let priced;
     try {
-      priced = await quote(db, { productId, size, color, code: data.coupon, email: shipping.email, userId: user?.id });
+      priced = await quote(db, { productId, sku, size, color, code: data.coupon, email: shipping.email, userId: user?.id });
     } catch (error) {
       if (error.status) return json({ error: error.message }, error.status);
       throw error;
     }
     if (!priced) return json({ error: "This product option is unavailable for purchase." }, 400);
     const { variant, total: amount, discount, coupon } = priced;
+    if (variant.amazonSku && (!liveOptions(env).amazon || shipping.country !== "US"))
+      return json({ error: "Store checkout for this item is currently unavailable at this shipping address." }, 409);
     if (variant.stock !== null && variant.stock <= 0)
       return json({ error: "This option is currently sold out." }, 409);
     if (!(await throttle("checkout")))
@@ -149,10 +151,11 @@ export async function handleLiveCheckout(route, data, requestHeaders, headers, {
     const now = Date.now();
     await db.run(
       `INSERT INTO checkout_orders
-       (reference,user_id,razorpay_order_id,product_id,size,color,sku,amount,shipping_address,currency,placed_at,next_check_at,coupon_code,discount_cents)
-       VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
-      reference, user?.id ?? null, order.id, productId, size, color, variant.sku, amount,
+       (reference,user_id,razorpay_order_id,product_id,size,color,sku,amount,shipping_address,currency,placed_at,next_check_at,coupon_code,discount_cents,amazon_sku,listing_name,listing_image)
+       VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+      reference, user?.id ?? null, order.id, productId, variant.pack ? `${size} · Pack of ${variant.pack}` : size, color, variant.sku, amount,
       JSON.stringify(shipping), currency, now, now + 10 * minute, coupon?.code ?? null, discount,
+      variant.amazonSku ?? null, variant.listingName ?? null, variant.listingImage ?? null,
     );
     headers.set(tokenHeader, createOrderToken(order.id, account.key_secret));
     return json({ order_id: order.id, amount, currency, reference });

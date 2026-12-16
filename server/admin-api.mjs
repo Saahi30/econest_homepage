@@ -5,6 +5,7 @@ import { reject, readBytes, readJson } from "./http.mjs";
 import { codePattern, normalizeCode } from "./coupons.mjs";
 import { cancelMcf, mcfInfo, sendToMcf } from "./mcf.mjs";
 import { orderMilestone } from "./orders.mjs";
+import { amazonCatalogConfigured, amazonStorefront, syncAmazonCatalog } from "./amazon-catalog.mjs";
 
 const day = 86_400_000;
 const maxImage = 5 * 1024 * 1024;
@@ -78,7 +79,7 @@ const asJson = (value) => {
 // ---------- public catalog ----------
 
 export async function handleCatalog(db) {
-  const [products, variants, images, colors] = await Promise.all([
+  const [products, variants, images, colors, amazon] = await Promise.all([
     db.all("SELECT id,name,tagline,description,highlights,features FROM products WHERE active=1 ORDER BY sort_order,name"),
     db.all(
       `SELECT sku,product_id,size,color,details,price_cents,stock FROM variants
@@ -86,9 +87,18 @@ export async function handleCatalog(db) {
     ),
     db.all("SELECT product_id,url,alt,color FROM product_images ORDER BY sort_order,id"),
     db.all("SELECT name,hex,description,preview FROM colors ORDER BY sort_order,name"),
+    amazonStorefront(db),
   ]);
-  const catalog = [];
+  const catalog = (amazon?.products ?? []).map((product) => ({
+    ...product,
+    variants: product.variants.map(({ inFba, ...variant }) => ({
+      ...variant,
+      inStock: amazon.fresh ? inFba > 0 : null,
+    })),
+  }));
+  const amazonIds = new Set(catalog.map((product) => product.id));
   for (const product of products) {
+    if (amazonIds.has(product.id)) continue;
     const mine = variants.filter((v) => v.product_id === product.id);
     if (!mine.length) continue;
     const pictures = images
@@ -173,11 +183,31 @@ export async function handleAdmin(route, req, { db, media, json, env }) {
 
   if (get && name === "summary") return json(await summary(db));
   if (get && name === "products") return json(await listProducts(db));
+  if (get && name === "amazon-catalog") {
+    const snapshot = await amazonStorefront(db, { adjustForOrders: false });
+    return json({
+      configured: amazonCatalogConfigured(env),
+      syncedAt: snapshot?.syncedAt ?? null,
+      fresh: snapshot?.fresh ?? false,
+      products: (snapshot?.products ?? []).map(({ id, name, parentAsin, variants }) => ({
+        id, name, parentAsin,
+        variants: variants.map(({ sku, asin, size, color, pack, inFba, amazonAvailable, priceCents }) => ({
+          sku, asin, size, color, pack, stock: inFba, amazonAvailable, priceCents,
+        })),
+      })),
+    });
+  }
   if (get && name === "orders") return json({ ...(await listOrders(db, url.searchParams)), mcf: mcfInfo(env) });
   if (get && name === "customers") return json(await listCustomers(db));
   if (get && name === "coupons") return json(await listCoupons(db));
 
   if (!get && name === "upload") return json(await upload(req, media));
+  if (!get && name === "amazon-catalog/sync") {
+    if (!amazonCatalogConfigured(env)) reject(503, "The US Amazon catalog credentials are missing.");
+    const result = await syncAmazonCatalog(db, env, { force: true });
+    if (!result) reject(409, "The Amazon catalog is already syncing.");
+    return json(result);
+  }
 
   if (!get) {
     const data = await body();
@@ -237,7 +267,7 @@ async function summary(db) {
     ),
     db.all(
       `SELECT o.product_id,o.size,o.color,COUNT(*) AS units,SUM(o.amount) AS revenue,
-         (SELECT name FROM products WHERE id=o.product_id) AS product
+         COALESCE(o.listing_name,(SELECT name FROM products WHERE id=o.product_id)) AS product
        FROM checkout_orders o WHERE ${liveOrders}
        GROUP BY o.product_id,o.size,o.color ORDER BY units DESC, revenue DESC LIMIT 5`,
     ),
@@ -516,7 +546,7 @@ async function listOrders(db, params) {
             o.placed_at,o.paid_at,o.shipping_address,o.fulfillment,o.tracking,o.admin_note,o.user_id,o.coupon_code,o.discount_cents,
             o.mcf_status,o.mcf_mode,o.mcf_error,o.mcf_submitted_at,
             COALESCE(o.sku,(SELECT sku FROM variants v WHERE v.product_id=o.product_id AND v.size=o.size AND v.color=o.color)) AS sku,
-            (SELECT name FROM products p WHERE p.id=o.product_id) AS product_name,
+            COALESCE(o.listing_name,(SELECT name FROM products p WHERE p.id=o.product_id)) AS product_name,
             (SELECT email FROM users u WHERE u.id=o.user_id) AS account_email
      FROM checkout_orders o ${where.length ? "WHERE " + where.join(" AND ") : ""}
      ORDER BY o.placed_at DESC LIMIT 200`,

@@ -1,149 +1,173 @@
 import { useState } from "react";
 import { Link, useParams, useSearchParams } from "react-router-dom";
-import { useCatalog, type ColorWay, type Product as CatalogProduct } from "@/data/catalog";
+import {
+  editorialPhoto, formatPrice, shopCategory, swatchColor, useCatalog,
+  type ColorWay, type Product as CatalogProduct, type Variant,
+} from "@/data/catalog";
 import RazorpayCheckout from "@/components/RazorpayCheckout";
 import SEO from "@/components/SEO";
+import Icon from "@/components/Icon";
 
-const formatPrice = new Intl.NumberFormat("en-GB", {
-  style: "currency",
-  currency: "USD",
-});
+const rank = (variant: Variant) => Number(Boolean(variant.inStock && variant.priceCents)) * 2 + Number(Boolean(variant.amazonAvailable));
+
+function preferred(variants: Variant[]) {
+  return variants.reduce<Variant | undefined>((best, item) => !best || rank(item) > rank(best) ? item : best, undefined);
+}
 
 function Product({ product, colorWays }: { product: CatalogProduct; colorWays: ColorWay[] }) {
-  const [params] = useSearchParams();
+  const [params, setParams] = useSearchParams();
   const [picked, setPicked] = useState<string>();
-  const [variant, setVariant] = useState(
-    () =>
-      product.variants.find((v) => v.color === params.get("shade")) ||
-      product.variants[0],
-  );
-  const fitOptions = [...new Set(product.variants.map((v) => v.size))];
-  const shadeOptions = product.variants.filter((v) => v.size === variant.size);
+  const [fallbackChoice, setFallbackChoice] = useState<Variant>();
+  const options = product.variants;
+  const shade = params.get("shade");
+  const variant = options.find((item) => item.sku && item.sku === params.get("variant"))
+    ?? (fallbackChoice && options.includes(fallbackChoice) ? fallbackChoice : undefined)
+    ?? preferred(options.filter((item) => item.color === shade)) ?? preferred(options)!;
+  const sameSize = options.filter((item) => item.size === variant.size);
+  const samePack = sameSize.filter((item) => item.pack === variant.pack);
+  const matching = samePack.filter((item) => item.color === variant.color);
+  const sizes = [...new Set(options.map((item) => item.size))];
+  const packs = [...new Set(sameSize.map((item) => item.pack))];
+  const colors = [...new Set(samePack.map((item) => item.color))];
   const price = variant.inStock ? variant.priceCents : undefined;
-  // Photos tagged with the chosen colour come first, then untagged product photos.
-  const gallery = [
-    ...product.images.filter((i) => i.color === variant.color),
-    ...product.images.filter((i) => !i.color),
+  const amazon = product.source === "amazon";
+  const amazonLink = amazon && variant.asin ? `https://www.amazon.com/dp/${variant.asin}` : undefined;
+  const photos = variant.images ?? [
+    ...product.images.filter((item) => item.color === variant.color),
+    ...product.images.filter((item) => !item.color),
   ];
-  const photo = gallery.find((i) => i.url === picked) ?? gallery[0] ?? product.images[0];
-  const colorMatched = photo?.color === variant.color;
+  const editorial = editorialPhoto(product);
+  const gallery = [
+    ...(editorial ? [editorial] : []),
+    ...photos,
+    ...(amazon ? product.images : []),
+  ];
+  const chosenVariant = params.has("variant") || Boolean(shade || fallbackChoice);
+  const photo = gallery.find((item) => item.url === picked)
+    ?? (chosenVariant ? photos[0] : editorial) ?? gallery[0] ?? product.images[0];
+  const availability = variant.inStock === null ? "Stock updating" : variant.inStock
+    ? "In stock" : variant.amazonAvailable ? "Available on Amazon" : "Out of stock";
+
+  function select(next: Variant | undefined) {
+    if (!next) return;
+    setPicked(undefined);
+    if (next.sku) {
+      setParams({ variant: next.sku }, { replace: true, preventScrollReset: true });
+    } else {
+      setFallbackChoice(next);
+    }
+  }
+
+  const bullets = variant.bullets?.length ? variant.bullets : product.features;
   return (
     <section className="store detail">
-      <SEO
-        title={product.name + " | Econest Living"}
-        description={product.description}
-        image={product.image}
-      />
-      <Link className="backlink" to="/collections">
-        ← All bedding
-      </Link>
+      <SEO title={product.name + " | Econest Living"} description={product.description || variant.details} image={editorial?.url || product.image} type="product" />
+      <Link className="backlink" to="/collections">← All bedding</Link>
       <div className="detail-grid">
-        <figure>
-          <img
-            className="detail-photo"
-            src={photo?.url ?? product.image}
-            alt={photo?.alt || product.name}
-          />
+        <figure className="detail-gallery">
+          <div className={`detail-media${photo?.illustrated ? " detail-media-editorial" : ""}`}>
+            <img className="detail-photo" src={photo?.url || product.image} alt={photo?.alt || product.name} />
+          </div>
           {gallery.length > 1 && (
-            <div className="detail-thumbs">
-              {gallery.map((image) => (
-                <button
-                  type="button"
-                  key={image.url}
-                  aria-label={image.alt || "View photo"}
-                  aria-pressed={image.url === photo?.url}
-                  onClick={() => setPicked(image.url)}
-                >
-                  <img src={image.url} alt="" loading="lazy" />
+            <div className="detail-thumbs" aria-label="Product photos">
+              {gallery.map((item) => (
+                <button type="button" key={item.url} aria-label={item.alt || "View photo"}
+                  aria-pressed={item.url === photo?.url} onClick={() => setPicked(item.url)}>
+                  <img src={item.url} alt="" loading="lazy" />
                 </button>
               ))}
             </div>
           )}
           <figcaption className="shade-note">
-            {colorMatched
-              ? `Shown in ${variant.color}.`
-              : "This photo may show a different colour. Check the selected colour before purchase."}
+            {photo?.illustrated ? "AI-generated styling illustration"
+              : photo?.color === variant.color ? `Shown in ${variant.color}.`
+                : "Product photo may show another colour."}
           </figcaption>
         </figure>
         <div className="detail-copy">
-          <div className="eyebrow">
-            <i />
-            Egyptian cotton bedding
-          </div>
+          <div className="eyebrow"><i />{shopCategory(product)}</div>
           <h1>{product.name}</h1>
-          <p>{product.description}</p>
+          {product.description && <p>{product.description}</p>}
+          <div className="detail-offer" aria-live="polite">
+            {variant.priceCents !== undefined && <strong>{formatPrice.format(variant.priceCents / 100)} <small>USD</small></strong>}
+            <span className={variant.inStock ? "stock-positive" : ""}>{variant.priceCents === undefined && !amazon ? "Price unavailable" : availability}</span>
+          </div>
           <fieldset>
             <legend>Size</legend>
             <div className="options">
-              {fitOptions.map((size) => (
-                <button
-                  aria-pressed={size === variant.size}
-                  key={size}
-                  onClick={() =>
-                    setVariant(
-                      product.variants.find(
-                        (v) => v.size === size && v.color === variant.color,
-                      ) || product.variants.find((v) => v.size === size)!,
-                    )
-                  }
-                >
-                  {size}
-                </button>
+              {sizes.map((size) => (
+                <button type="button" aria-pressed={size === variant.size} key={size} onClick={() => {
+                  const candidates = options.filter((item) => item.size === size);
+                  const next = preferred(candidates.filter((item) => item.color === variant.color && item.pack === variant.pack))
+                    ?? preferred(candidates.filter((item) => item.color === variant.color)) ?? preferred(candidates);
+                  select(next);
+                }}>{size}</button>
               ))}
             </div>
           </fieldset>
+          {packs.some(Boolean) && (
+            <fieldset>
+              <legend>Pack size</legend>
+              <div className="options">
+                {packs.map((pack) => (
+                  <button type="button" aria-pressed={pack === variant.pack} key={pack ?? "default"} onClick={() => {
+                    const candidates = sameSize.filter((item) => item.pack === pack);
+                    select(preferred(candidates.filter((item) => item.color === variant.color)) ?? preferred(candidates));
+                  }}>{pack === 1 ? "Single sheet" : pack ? `Pack of ${pack}` : "Standard pack"}</button>
+                ))}
+              </div>
+            </fieldset>
+          )}
           <fieldset>
-            <legend>Colour</legend>
-            <div className="options">
-              {shadeOptions.map((v) => (
-                <button
-                  aria-pressed={v.color === variant.color}
-                  key={v.color}
-                  onClick={() => setVariant(v)}
-                >
-                  <b
-                    style={{
-                      background: colorWays.find((c) => c.name === v.color)
-                        ?.hex,
-                    }}
-                  />
-                  {v.color}
-                </button>
-              ))}
+            <legend>Colour <span className="selected-option">{variant.color}</span></legend>
+            <div className="options shade-options">
+              {colors.map((color) => {
+                const candidates = samePack.filter((item) => item.color === color);
+                const background = swatchColor(color, colorWays);
+                return (
+                  <button type="button" aria-pressed={color === variant.color} key={color} onClick={() => {
+                    select(preferred(candidates));
+                  }}>
+                    {background && <b className={color.endsWith(" Stripe") ? "striped-swatch" : undefined} style={{ backgroundColor: background }} />}
+                    {color}
+                  </button>
+                );
+              })}
             </div>
           </fieldset>
-          <p className="shade-note">Screen swatches are approximate.</p>
-          <p aria-live="polite">{variant.details}</p>
-          <p aria-live="polite" className="detail-price">
-            {!variant.inStock
-              ? "Sold out"
-              : price === undefined
-                ? "Price unavailable"
-                : formatPrice.format(price / 100)}
-          </p>
-          <RazorpayCheckout
-            productId={product.id}
-            productName={product.name}
-            size={variant.size}
-            color={variant.color}
-            price={price}
-          />
+          {matching.length > 1 && (
+            <label className="variant-list">
+              Listing
+              <select value={variant.sku} onChange={(event) => select(matching.find((item) => item.sku === event.target.value))}>
+                {matching.map((item) => <option value={item.sku} key={item.sku}>{item.asin} {item.inStock ? "· In stock" : ""}</option>)}
+              </select>
+            </label>
+          )}
+          <div className="detail-actions">
+            <RazorpayCheckout productId={product.id} productName={product.name}
+              sku={variant.sku} size={variant.size} color={variant.color} pack={variant.pack} price={price} amazon={amazon} />
+            {amazonLink && (
+              <a className="amazon-buy" href={amazonLink} target="_blank" rel="noopener noreferrer">
+                {variant.amazonAvailable ? "Shop on Amazon" : "View on Amazon"} <Icon name="arrow" size={18} />
+              </a>
+            )}
+          </div>
+          <div className="listing-details">
+            <h2>Product details</h2>
+            <p>{variant.details}</p>
+            {bullets.length > 0 && <ul>{bullets.map((bullet, index) => <li key={index}>{bullet}</li>)}</ul>}
+          </div>
         </div>
       </div>
     </section>
   );
 }
+
 export default function ProductDetail() {
   const { id } = useParams();
   const { products, colorWays, ready } = useCatalog();
-  // Hold the page until real prices arrive so a stale price never flashes.
-  if (!ready)
-    return (
-      <section className="shop-section">
-        <p aria-live="polite">Loading…</p>
-      </section>
-    );
-  const product = products.find((p) => p.id === id);
+  if (!ready) return <section className="shop-section"><p aria-live="polite">Loading…</p></section>;
+  const product = products.find((item) => item.id === id);
   if (product) return <Product key={product.id} product={product} colorWays={colorWays} />;
   return (
     <section className="shop-section">

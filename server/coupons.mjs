@@ -1,3 +1,4 @@
+import { amazonStorefront } from "./amazon-catalog.mjs";
 // Coupon rules and order pricing. Used by the checkout preview and by order creation,
 // so the discount a shopper sees is always the one the server charges.
 import { randomBytes } from "node:crypto";
@@ -64,14 +65,25 @@ export async function applyCoupon(db, { code, subtotal, email, userId, now = Dat
 }
 
 /** Looks up the buyable SKU and prices it, with an optional coupon. Returns null if it can't be bought. */
-export async function quote(db, { productId, size, color, code, email, userId }) {
-  const variant = [productId, size, color].every((v) => typeof v === "string")
-    ? await db.get(
-        `SELECT v.sku, v.price_cents, v.stock FROM variants v JOIN products p ON p.id = v.product_id
-         WHERE v.product_id=? AND v.size=? AND v.color=? AND v.active=1 AND p.active=1`,
-        productId, size, color,
-      )
-    : null;
+export async function quote(db, { productId, sku, size, color, code, email, userId }) {
+  if (![productId, size, color].every((value) => typeof value === "string")) return null;
+  const amazon = await amazonStorefront(db);
+  const product = amazon?.products.find((item) => item.id === productId);
+  let variant;
+  if (product) {
+    const selected = product.variants.find((item) => item.sku === sku && item.size === size && item.color === color);
+    if (!selected?.priceCents || !amazon.fresh) return null;
+    variant = {
+      sku: selected.sku, amazonSku: selected.sku, price_cents: selected.priceCents, stock: selected.inFba,
+      listingName: product.name, listingImage: selected.images[0]?.url ?? null, pack: selected.pack,
+    };
+  } else {
+    variant = await db.get(
+      `SELECT v.sku, v.price_cents, v.stock FROM variants v JOIN products p ON p.id = v.product_id
+       WHERE v.product_id=? AND v.size=? AND v.color=? AND v.active=1 AND p.active=1`,
+      productId, size, color,
+    );
+  }
   if (!variant) return null;
   const subtotal = variant.price_cents;
   if (!normalizeCode(code)) return { variant, subtotal, discount: 0, total: subtotal, coupon: null };

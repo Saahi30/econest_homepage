@@ -33,6 +33,14 @@ function database() {
   }
   return connection;
 }
+export function localDatabase() {
+  return {
+    get: (sql, ...args) => database().prepare(sql).get(...args),
+    run: (sql, ...args) => database().prepare(sql).run(...args),
+    all: (sql, ...args) => database().prepare(sql).all(...args),
+  };
+}
+
 const mediaTypes = { jpg: "image/jpeg", png: "image/png", webp: "image/webp" };
 const mediaDir = () => resolve(dirname(resolve(process.env.ECONEST_DB || ".private/accounts.sqlite")), "media");
 // Uploaded product photos live on the same private volume as the database.
@@ -77,20 +85,7 @@ export async function accounts(req, res, next, payment = process.env) {
   });
   const response = await handleAccount(
     request,
-    {
-      get: (sql, ...args) =>
-        database()
-          .prepare(sql)
-          .get(...args),
-      run: (sql, ...args) =>
-        database()
-          .prepare(sql)
-          .run(...args),
-      all: (sql, ...args) =>
-        database()
-          .prepare(sql)
-          .all(...args),
-    },
+    localDatabase(),
     {
       secure,
       payment,

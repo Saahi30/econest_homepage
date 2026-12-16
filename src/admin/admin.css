@@ -217,3 +217,8 @@
 
 .adm .input-row { display: flex; gap: 8px; align-items: stretch; }
 .adm .input-row input { flex: 1; min-width: 0; }
+
+.amazon-stock-table {
+  margin-top: 16px;
+  overflow-x: auto;
+}

@@ -1,5 +1,6 @@
 import { handleAccount } from "./account-api.mjs";
 import { reconcileLiveCheckout } from "./live-checkout.mjs";
+import { syncAmazonCatalog } from "./amazon-catalog.mjs";
 import { processMcf } from "./mcf.mjs";
 import { processEmails } from "./email.mjs";
 
@@ -25,10 +26,11 @@ function mediaStore(bucket) {
 }
 
 export default {
-  async scheduled(_event, env) {
+  async scheduled(event, env) {
     const db = database(env.ACCOUNTS);
-    // Independent jobs: a Razorpay hiccup must not stop orders reaching Amazon, and vice versa.
-    for (const job of [reconcileLiveCheckout, processMcf, processEmails]) {
+    // Give catalog pagination its own invocation, so it does not consume the order jobs' request budget.
+    const jobs = event.cron === "2-59/5 * * * *" ? [syncAmazonCatalog] : [reconcileLiveCheckout, processMcf, processEmails];
+    for (const job of jobs) {
       try {
         await job(db, env);
       } catch (error) {

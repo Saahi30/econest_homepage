@@ -28,23 +28,30 @@ class McfError extends Error {
   }
 }
 
-/** Returns null until the three SP-API credentials are set, so the feature stays dormant without them. */
-export function mcfConfig(env) {
+export function spApiConfig(env) {
   const clientId = env?.SP_API_CLIENT_ID;
   const clientSecret = env?.SP_API_CLIENT_SECRET;
   const refreshToken = env?.SP_API_REFRESH_TOKEN;
-  if (!clientId || !clientSecret || !refreshToken || env.MCF_ENABLED === "false") return null;
-  // Sandbox unless explicitly switched off, so a missing flag can never ship real boxes.
-  const sandbox = env.SP_API_SANDBOX !== "false";
-  const host = hosts[env.SP_API_REGION] ?? hosts.na;
+  if (!clientId || !clientSecret || !refreshToken) return null;
   return {
     clientId,
     clientSecret,
     refreshToken,
+    host: hosts[env.SP_API_REGION] ?? hosts.na,
+    marketplaceId: env.SP_API_MARKETPLACE_ID || usMarketplace,
+  };
+}
+
+/** Keep fulfillment in sandbox unless it is explicitly switched to live. */
+export function mcfConfig(env) {
+  const config = spApiConfig(env);
+  if (!config || env.MCF_ENABLED === "false") return null;
+  const sandbox = env.SP_API_SANDBOX !== "false";
+  return {
+    ...config,
     sandbox,
     mode: sandbox ? "sandbox" : "live",
-    host: sandbox ? `sandbox.${host}` : host,
-    marketplaceId: env.SP_API_MARKETPLACE_ID || usMarketplace,
+    host: sandbox ? `sandbox.${config.host}` : config.host,
     speed: speeds.has(env.MCF_SHIPPING_SPEED) ? env.MCF_SHIPPING_SPEED : "Standard",
   };
 }
@@ -55,7 +62,7 @@ export function mcfInfo(env) {
 }
 
 async function accessToken(cfg) {
-  const cached = tokens.get(cfg.clientId);
+  const cached = tokens.get(cfg.refreshToken);
   if (cached && cached.expires > Date.now() + minute) return cached.token;
   let response;
   try {
@@ -68,6 +75,7 @@ async function accessToken(cfg) {
         client_id: cfg.clientId,
         client_secret: cfg.clientSecret,
       }),
+      signal: AbortSignal.timeout(8000),
     });
   } catch {
     throw new McfError("Could not reach Amazon login.", { transient: true });
@@ -79,11 +87,11 @@ async function accessToken(cfg) {
       status: response.status,
     });
   }
-  tokens.set(cfg.clientId, { token: data.access_token, expires: Date.now() + (data.expires_in ?? 3600) * 1000 });
+  tokens.set(cfg.refreshToken, { token: data.access_token, expires: Date.now() + (data.expires_in ?? 3600) * 1000 });
   return data.access_token;
 }
 
-async function call(cfg, method, path, body) {
+export async function spApiCall(cfg, method, path, body) {
   const token = await accessToken(cfg);
   let response;
   try {
@@ -102,7 +110,7 @@ async function call(cfg, method, path, body) {
   }
   const data = await response.json().catch(() => ({}));
   if (response.ok) return data;
-  if (response.status === 401) tokens.delete(cfg.clientId);
+  if (response.status === 401) tokens.delete(cfg.refreshToken);
   const first = data.errors?.[0];
   const detail = first ? `${first.code}: ${first.message}` : "request failed";
   throw new McfError(`Amazon ${response.status} ${detail}`.slice(0, 300), {
@@ -141,7 +149,7 @@ function fulfillmentBody(cfg, order, sku) {
 }
 
 const orderSql = `SELECT o.reference,o.paid_at,o.placed_at,o.shipping_address,o.mcf_attempts,o.mcf_status,o.mcf_mode,
-  COALESCE(NULLIF((SELECT v.amazon_sku FROM variants v WHERE v.sku=o.sku),''), o.sku,
+  COALESCE(o.amazon_sku, NULLIF((SELECT v.amazon_sku FROM variants v WHERE v.sku=o.sku),''), o.sku,
            (SELECT COALESCE(NULLIF(v.amazon_sku,''), v.sku) FROM variants v
              WHERE v.product_id=o.product_id AND v.size=o.size AND v.color=o.color)) AS seller_sku
   FROM checkout_orders o WHERE o.reference=?`;
@@ -174,13 +182,13 @@ async function submitOrder(db, cfg, reference) {
   if (!order.seller_sku) return markFailed(db, reference, "This order has no SKU to send to Amazon.");
 
   try {
-    await call(cfg, "POST", orders, fulfillmentBody(cfg, order, order.seller_sku));
+    await spApiCall(cfg, "POST", orders, fulfillmentBody(cfg, order, order.seller_sku));
     await markSubmitted(db, cfg, reference);
   } catch (error) {
     if (!(error instanceof McfError)) throw error;
     if (!error.transient) {
       // A rejected duplicate means an earlier attempt got through before we recorded it.
-      const existing = await call(cfg, "GET", `${orders}/${encodeURIComponent(reference)}`).catch(() => null);
+      const existing = await spApiCall(cfg, "GET", `${orders}/${encodeURIComponent(reference)}`).catch(() => null);
       if (existing?.payload?.fulfillmentOrder) return markSubmitted(db, cfg, reference);
       return markFailed(db, reference, error.message);
     }
@@ -198,7 +206,7 @@ async function syncOrder(db, env, cfg, reference) {
   const next = Date.now() + pollEvery;
   let payload;
   try {
-    payload = (await call(cfg, "GET", `${orders}/${encodeURIComponent(reference)}`)).payload;
+    payload = (await spApiCall(cfg, "GET", `${orders}/${encodeURIComponent(reference)}`)).payload;
   } catch (error) {
     if (!(error instanceof McfError)) throw error;
     if (error.status === 404) return markFailed(db, reference, "Amazon has no record of this order. Send it again.");
@@ -310,7 +318,7 @@ export async function cancelMcf(db, env, reference) {
   const cfg = mcfConfig(env);
   if (!cfg || cfg.sandbox) return "This order was already sent to Amazon. Cancel it in Seller Central.";
   try {
-    await call(cfg, "PUT", `${orders}/${encodeURIComponent(reference)}/cancel`);
+    await spApiCall(cfg, "PUT", `${orders}/${encodeURIComponent(reference)}/cancel`);
     await db.run("UPDATE checkout_orders SET mcf_status='cancelled', mcf_error='' WHERE reference=?", reference);
     return "";
   } catch (error) {

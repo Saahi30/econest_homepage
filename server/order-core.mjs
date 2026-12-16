@@ -67,8 +67,8 @@ export function trackingUrl(carrier, numbers) {
 export async function loadOrder(db, reference) {
   const order = await db.get(
     `SELECT o.*,
-       (SELECT name FROM products p WHERE p.id=o.product_id) AS product_name,
-       COALESCE(
+       COALESCE(o.listing_name,(SELECT name FROM products p WHERE p.id=o.product_id)) AS product_name,
+       COALESCE(o.listing_image,
          (SELECT url FROM product_images i WHERE i.product_id=o.product_id AND i.color=o.color ORDER BY i.sort_order,i.id LIMIT 1),
          (SELECT url FROM product_images i WHERE i.product_id=o.product_id ORDER BY i.sort_order,i.id LIMIT 1)
        ) AS image

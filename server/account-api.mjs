@@ -205,7 +205,7 @@ export async function handleAccount(req, db, { secure, throttle, payment, media 
       } else if (route === "/api/coupon-check") {
         if (!(await throttle("coupon"))) reject(429, "Too many attempts. Please try again shortly.");
         const priced = await quote(db, {
-          productId: data.productId, size: data.size, color: data.color, code: data.code,
+          productId: data.productId, sku: data.sku, size: data.size, color: data.color, code: data.code,
           email: typeof data.email === "string" ? data.email.trim() : "", userId: user?.id,
         });
         if (!priced) reject(400, "This product option is unavailable for purchase.");
@@ -300,7 +300,7 @@ export async function handleAccount(req, db, { secure, throttle, payment, media 
                  WHEN o.placed_at <= ? THEN 'Payment unconfirmed'
                  ELSE 'Awaiting payment' END,
                strftime('%Y-%m-%dT%H:%M:%fZ', o.placed_at / 1000.0, 'unixepoch'),
-               (SELECT name FROM products p WHERE p.id=o.product_id), o.size, o.color, o.amount,
+               COALESCE(o.listing_name,(SELECT name FROM products p WHERE p.id=o.product_id)), o.size, o.color, o.amount,
                o.discount_cents, o.coupon_code, o.tracking
              FROM checkout_orders o WHERE o.user_id=? ORDER BY placed_at DESC`,
             user.id,

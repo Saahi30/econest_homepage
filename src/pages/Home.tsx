@@ -3,36 +3,48 @@ import { Link } from "react-router-dom";
 import Icon from "@/components/Icon";
 import SEO from "@/components/SEO";
 import { colorWays } from "@/data";
-import { useCatalog } from "@/data/catalog";
+import { editorialPhoto, formatPrice, shopCategory, useCatalog, type Product } from "@/data/catalog";
 
 const bedrooms = colorWays.filter(({ name }) =>
   ["Ivory", "Sage", "Light Blue"].includes(name),
-);
-const cardCopy: Record<string, [string, string]> = {
-  "sheet-set": ["Sheet Sets", "The complete Egyptian cotton bed"],
-  "fitted-sheet": ["Fitted Sheets", "Deep pockets and a smooth sateen finish"],
-  "pillowcase-set": ["Pillowcases", "A soft finishing layer"],
-};
-export function ProductGrid() {
-  const { products } = useCatalog();
+).map((room) => room.name === "Ivory" ? { ...room, preview: "/images/econest-cotton-bedroom.webp" } : room);
+
+export function ProductGrid({ products }: { products: Product[] }) {
   return (
     <div className="product-grid">
-      {products.map((p) => (
-        <Link className="product-card" key={p.id} to={"/product/" + p.id}>
-          <div className="card-photo">
-            <img loading="lazy" src={p.image} alt={p.name} />
-          </div>
-          <div className="card-title">
-            <h3>{cardCopy[p.id]?.[0] ?? p.name}</h3>
-            <Icon name="arrow" />
-          </div>
-          <p>{cardCopy[p.id]?.[1] ?? p.tagline}</p>
-        </Link>
-      ))}
+      {products.map((product) => {
+        const editorial = editorialPhoto(product);
+        const available = product.variants.filter((variant) => variant.inStock || variant.amazonAvailable);
+        const prices = available.flatMap((variant) => variant.priceCents === undefined ? [] : [variant.priceCents]);
+        return (
+          <Link className={`product-card${product.source === "amazon" && !editorial ? " amazon-card" : ""}`} key={product.id} to={"/product/" + product.id}>
+            <div className="card-photo">
+              <img loading="lazy" src={editorial?.url || product.image || "/images/econest-cotton-drape.webp"} alt="" />
+            </div>
+            <div className="card-body">
+              <div className="card-category">{shopCategory(product)}</div>
+              <div className="card-title">
+                <h3>{product.name}</h3>
+                <Icon name="arrow" />
+              </div>
+              <div className="card-purchase">
+                <span>{prices.length > 0 ? `From ${formatPrice.format(Math.min(...prices) / 100)}`
+                  : product.source === "amazon" && available.length === 0 ? "Currently unavailable" : "View options"}</span>
+                <span>{product.colors.length} {product.colors.length === 1 ? "colour" : "colours"}</span>
+              </div>
+            </div>
+          </Link>
+        );
+      })}
     </div>
   );
 }
 export default function Home() {
+  const { products } = useCatalog();
+  const featured = ["sheet-set", "fitted-sheet", "pillowcase-set"].flatMap((id) => {
+    const product = products.find((item) => item.id === id);
+    return product ? [product] : [];
+  });
   const [index, setIndex] = useState(0);
   const [playing, setPlaying] = useState(
     () => !window.matchMedia("(prefers-reduced-motion: reduce)").matches,
@@ -173,12 +185,12 @@ export default function Home() {
             Shop all bedding <Icon name="arrow" size={17} />
           </Link>
         </div>
-        <ProductGrid />
+        <ProductGrid products={featured.length ? featured : products.slice(0, 3)} />
       </section>
       <section className="fabric">
         <img
-          src="/images/econest-sateen-hem.jpg"
-          alt="Illustration of a stitched ivory sateen hem and fine weave"
+          src="/images/econest-cotton-drape.webp"
+          alt="Illustration of the folds and subtle sheen of cotton sateen"
           loading="lazy"
         />
         <div>

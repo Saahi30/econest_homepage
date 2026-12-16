@@ -73,7 +73,7 @@ type Order = Pick<CheckoutOptions, "order_id" | "amount" | "currency"> & {
   reference?: string;
 };
 type Verification = { success: boolean; pending?: boolean; reference?: string; track?: string };
-type Product = { productId: string; productName: string; size: string; color: string; price?: number };
+type Product = { productId: string; productName: string; size: string; color: string; price?: number; sku?: string; pack?: number; amazon?: boolean };
 const keyId = import.meta.env.VITE_RAZORPAY_KEY_ID;
 const testMode = typeof keyId === "string" && keyId.startsWith("rzp_test_");
 const liveMode = typeof keyId === "string" && keyId.startsWith("rzp_live_");
@@ -99,7 +99,7 @@ type Saved = {
 };
 type Applied = { code: string; discount: number; total: number };
 
-export default function RazorpayCheckout({ productId, productName, size, color, price }: Product) {
+export default function RazorpayCheckout({ productId, productName, size, color, price, sku, pack, amazon }: Product) {
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
   const [liveEnabled, setLiveEnabled] = useState(false);
@@ -118,7 +118,7 @@ export default function RazorpayCheckout({ productId, productName, size, color, 
   useEffect(() => {
     setApplied(null);
     setCouponNote("");
-  }, [productId, size, color]);
+  }, [productId, size, color, sku]);
 
   // Signed-in shoppers get their saved details filled in.
   useEffect(() => {
@@ -128,12 +128,12 @@ export default function RazorpayCheckout({ productId, productName, size, color, 
       .then((data) => {
         if (!data?.user) return;
         setAccount(data.user);
-        const book = (data.addresses as Saved[]).filter((a) => a.line1);
+        const book = (data.addresses as Saved[]).filter((a) => a.line1 && (!amazon || a.country === "US"));
         setSaved(book);
         setChosen(book[0]?.id);
       })
       .catch(() => {});
-  }, [showShipping]);
+  }, [showShipping, amazon]);
 
   useEffect(() => {
     if (!liveMode) return;
@@ -141,14 +141,15 @@ export default function RazorpayCheckout({ productId, productName, size, color, 
     fetch("/api/checkout-options", { signal: abort.signal })
       .then((response) => response.ok ? response.json() : null)
       .then((options) => {
-        if (!abort.signal.aborted) setLiveEnabled(options?.enabled === true && options.keyId === keyId);
+        if (!abort.signal.aborted) setLiveEnabled(options?.enabled === true && options.keyId === keyId && (!amazon || options.amazon === true));
       })
       .catch(() => {});
     return () => abort.abort();
-  }, []);
+  }, [amazon]);
 
   const total = applied?.total ?? price;
 
+  if (testMode && amazon) return null;
   if (!testMode && (!liveEnabled || (price === undefined && !busy && !finished))) return null;
 
   async function pay(shipping?: Record<string, FormDataEntryValue>) {
@@ -159,7 +160,7 @@ export default function RazorpayCheckout({ productId, productName, size, color, 
       const { body: order, token } = await post<Order>(
         "/api/create-order",
         shipping
-          ? { productId, size, color, shipping, coupon: applied?.code }
+          ? { productId, sku, size, color, shipping, coupon: applied?.code }
           : { amount: 100, currency: "INR", receipt: `test_${crypto.randomUUID().replace(/-/g, "")}` },
       );
       if (!token || !order.order_id)
@@ -175,7 +176,7 @@ export default function RazorpayCheckout({ productId, productName, size, color, 
         amount: order.amount,
         currency: order.currency,
         name: "Econest Living",
-        description: shipping ? `${productName} · ${size} · ${color}` : "Test payment",
+        description: shipping ? `${productName} · ${size} · ${color}${pack ? ` · Pack of ${pack}` : ""}` : "Test payment",
         prefill: shipping ? {
           name: String(shipping.name), email: String(shipping.email), contact: String(shipping.phone),
         } : undefined,
@@ -240,7 +241,7 @@ export default function RazorpayCheckout({ productId, productName, size, color, 
       const email = (form.current?.elements.namedItem("email") as HTMLInputElement | null)?.value ?? "";
       const { body } = await post<{ code: string | null; discount: number; total: number }>(
         "/api/coupon-check",
-        { code, productId, size, color, email },
+        { code, productId, sku, size, color, email },
       );
       if (!body.code) throw new Error("That code isn’t valid or has expired.");
       setApplied({ code: body.code, discount: body.discount, total: body.total });
@@ -273,7 +274,7 @@ export default function RazorpayCheckout({ productId, productName, size, color, 
   }
 
   return (
-    <div className="mt-5">
+    <div className="direct-checkout">
       {!finished && (testMode || !showShipping) && (
         <button
           type="button"
@@ -281,11 +282,18 @@ export default function RazorpayCheckout({ productId, productName, size, color, 
           onClick={() => testMode ? void pay() : setShowShipping(true)}
           disabled={busy}
         >
-          {busy ? "Checkout in progress…" : testMode ? "Test checkout · ₹1" : "Buy now"}
+          {busy ? "Checkout in progress…" : testMode ? "Test checkout · ₹1" : `Buy now · ${usd.format((price ?? 0) / 100)}`}
         </button>
       )}
       {!testMode && showShipping && !finished && (
         <form className="checkout-form" onSubmit={submitShipping} ref={form} {...postalAutofill(autofillNames)}>
+          <div className="checkout-heading">
+            <div>
+              <strong>{productName}</strong>
+              <span>{size} · {color}{pack ? ` · Pack of ${pack}` : ""}</span>
+            </div>
+            <button className="text-link" type="button" disabled={busy} onClick={() => setShowShipping(false)}>Close</button>
+          </div>
           <fieldset disabled={busy}>
             <legend>Shipping details</legend>
             {saved.length > 1 && (
@@ -305,7 +313,7 @@ export default function RazorpayCheckout({ productId, productName, size, color, 
             <label key={"country" + prefillKey}>
               Country
               <select name="country" autoComplete="shipping country" required defaultValue={address?.country || "US"}>
-                {shippingCountries.map(({ code, name }) => <option key={code} value={code}>{name}</option>)}
+                {shippingCountries.filter(({ code }) => !amazon || code === "US").map(({ code, name }) => <option key={code} value={code}>{name}</option>)}
               </select>
             </label>
             {placeFields.map(({ name, label, ...input }) => (
@@ -340,7 +348,7 @@ export default function RazorpayCheckout({ productId, productName, size, color, 
             </p>
           )}
           {couponNote && <p role="alert">{couponNote}</p>}
-          <p>Free shipping. You’ll be charged in USD.</p>
+          <p>Free shipping. Guest checkout. You’ll be charged in USD.</p>
           <button className="solid disabled:opacity-60" disabled={busy || price === undefined}>
             {busy ? "Checkout in progress…" : total === undefined ? "Price unavailable" : `Pay ${usd.format(total / 100)}`}
           </button>
