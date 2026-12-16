@@ -1,5 +1,5 @@
-import { useEffect } from "react";
-import { BrowserRouter, Routes, Route, useLocation } from "react-router-dom";
+import { useEffect, useRef } from "react";
+import { BrowserRouter, Link, Routes, Route, useLocation } from "react-router-dom";
 import Header from "@/components/Header";
 import Footer from "@/components/Footer";
 import Home from "@/pages/Home";
@@ -14,9 +14,13 @@ import AdminApp from "@/admin/AdminApp";
 
 function ScrollToTop() {
   const { pathname } = useLocation();
+  const previousPath = useRef(pathname);
 
   useEffect(() => {
-    window.scrollTo(0, 0);
+    if (previousPath.current === pathname) return;
+    previousPath.current = pathname;
+    window.scrollTo({ top: 0, behavior: "instant" });
+    document.getElementById("storefront-content")?.focus({ preventScroll: true });
   }, [pathname]);
 
   return null;
@@ -24,9 +28,10 @@ function ScrollToTop() {
 
 function Storefront() {
   return (
-    <div className="min-h-screen bg-warm-white flex flex-col">
+    <div className="storefront min-h-screen flex flex-col">
+      <a className="skip-link" href="#storefront-content">Skip to content</a>
       <Header />
-      <main className="flex-1">
+      <main className="flex-1" id="storefront-content" tabIndex={-1}>
         <Routes>
           <Route path="/" element={<Home />} />
           <Route path="/account" element={<Account />} />
@@ -37,6 +42,12 @@ function Storefront() {
           <Route path="/collections" element={<Collections />} />
           <Route path="/product/:id" element={<ProductDetail />} />
           <Route path="/contact" element={<Contact />} />
+          <Route path="*" element={
+            <section className="store shop-section collection-page">
+              <h1>Page unavailable</h1>
+              <Link className="solid" to="/collections">Shop bedding</Link>
+            </section>
+          } />
         </Routes>
       </main>
       <Footer />

@@ -70,7 +70,6 @@ export function FabricZoom() {
   return (
     <section className="fabric-zoom" aria-labelledby="fabric-zoom-title">
       <div className="fabric-zoom-inner">
-        <FabricViewer />
         <div className="fabric-zoom-copy">
           <div className="eyebrow"><i /> Our cotton</div>
           <h2 id="fabric-zoom-title">From bed to thread.</h2>
@@ -87,6 +86,7 @@ export function FabricZoom() {
             Explore our cotton <Icon name="arrow" size={17} />
           </Link>
         </div>
+        <FabricViewer />
       </div>
     </section>
   );

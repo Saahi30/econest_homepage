@@ -60,7 +60,7 @@ export default function Collections() {
       document.getElementById(target)?.scrollIntoView({ behavior: "instant" });
     });
     return () => cancelAnimationFrame(frame);
-  }, [target]);
+  }, [target, ready]);
 
   return (
     <div className="store collections">
@@ -73,10 +73,8 @@ export default function Collections() {
           <div className="eyebrow"><i /> The collection</div>
           <h1 id="collections-title">A <span>well-made</span> bed.</h1>
           <p>
-            We focus on the pieces you feel every night. The sheet set falls
-            softly, the fitted sheet stays snug, and the pillowcase is smooth
-            against your cheek. Each piece has a purpose, and each begins
-            with long-staple Egyptian cotton.
+            Shop sheet sets, fitted sheets and pillowcases woven from
+            long-staple Egyptian cotton for a smooth feel and a neat fit.
           </p>
         </div>
         <img
@@ -162,22 +160,23 @@ export default function Collections() {
             <img src={shade.preview} loading="lazy" alt={shade.name + " bedroom palette"} />
             <div>
               <div className="eyebrow"><i /> The bedding palette</div>
-              <h2 id="collections-palette-title">{shade.name}</h2>
-              <p>{shade.description}</p>
+              <div aria-live="polite">
+                <h2 id="collections-palette-title">{shade.name}</h2>
+                <p>{shade.description}</p>
+              </div>
               <p className="shade-note">
                 Room imagery and screen swatches are approximate. Check the listing for your selected colour.
               </p>
-              <div className="options" aria-label="Preview a bedding shade">
+              <div className="options" role="group" aria-label="Preview a bedding shade">
                 {colorWays.map((color) => (
                   <button
                     type="button"
                     key={color.name}
-                    title={color.name}
-                    aria-label={color.name}
                     aria-pressed={shade.name === color.name}
                     onClick={() => setShadeName(color.name)}
                   >
-                    <b style={{ background: color.hex }} />
+                    <b aria-hidden="true" style={{ background: color.hex }} />
+                    {color.name}
                   </button>
                 ))}
               </div>

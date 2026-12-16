@@ -106,9 +106,7 @@ export default function Home() {
             Egyptian cotton bedding
           </div>
           <h1>
-            The softer side
-            <br />
-            of <em>living.</em>
+            The softer side of <em>living.</em>
           </h1>
           <p>
             Long-staple Egyptian cotton, woven into soft, luminous bedding for
@@ -117,23 +115,7 @@ export default function Home() {
           <Link className="solid" to="/collections">
             Shop the collection <Icon name="arrow" size={19} />
           </Link>
-          <div className="cotton-seal" aria-hidden="true">
-            <svg viewBox="0 0 100 100">
-              <defs>
-                <path
-                  id="seal-ring"
-                  d="M50,50m-36,0a36,36 0 1,1 72,0a36,36 0 1,1 -72,0"
-                />
-              </defs>
-              <circle cx="50" cy="50" r="48" />
-              <text>
-                <textPath href="#seal-ring" textLength="226">
-                  ECONEST LIVING · PURE COTTON ·{" "}
-                </textPath>
-              </text>
-            </svg>
-            <Icon name="cotton" size={38} />
-          </div>
+
         </div>
         <div className="hero-photo">
           {[slides.previous, slides.current].map((slideIndex) => {
@@ -155,7 +137,7 @@ export default function Home() {
             <span className="photo-label">COLOR INSPIRATION</span>
             <span aria-live={playing ? "off" : "polite"}>{room.name}</span>
           </div>
-          <div className="photo-controls">
+          <div className="photo-controls" role="group" aria-label="Bedding slideshow controls">
             <button
               type="button"
               onClick={() => setPlaying(!playing)}

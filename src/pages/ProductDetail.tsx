@@ -37,14 +37,19 @@ function Product({ product, colorWays }: { product: CatalogProduct; colorWays: C
     ...product.images.filter((item) => !item.color),
   ];
   const editorial = editorialPhoto(product);
-  const gallery = [
+  const allPhotos = [
     ...(editorial ? [editorial] : []),
     ...photos,
     ...(amazon ? product.images : []),
   ];
+  const gallery = new Map<string, (typeof allPhotos)[number]>();
+  for (const item of allPhotos) {
+    if (!gallery.has(item.url)) gallery.set(item.url, item);
+  }
+  const thumbnails = [...gallery.values()];
   const chosenVariant = params.has("variant") || Boolean(shade || fallbackChoice);
-  const photo = gallery.find((item) => item.url === picked)
-    ?? (chosenVariant ? photos[0] : editorial) ?? gallery[0] ?? product.images[0];
+  const photo = (picked ? gallery.get(picked) : undefined)
+    ?? (chosenVariant ? photos[0] : editorial) ?? thumbnails[0] ?? product.images[0];
   const availability = variant.inStock === null ? "Stock updating" : variant.inStock
     ? "In stock" : variant.amazonAvailable ? "Available on Amazon" : "Out of stock";
 
@@ -64,14 +69,19 @@ function Product({ product, colorWays }: { product: CatalogProduct; colorWays: C
       <SEO title={product.name + " | Econest Living"} description={product.description || variant.details} image={editorial?.url || product.image} type="product" />
       <Link className="backlink" to="/collections">← All bedding</Link>
       <div className="detail-grid">
+        <header className="detail-heading">
+          <div className="eyebrow"><i />{shopCategory(product)}</div>
+          <h1>{product.name}</h1>
+          {product.description && <p>{product.description}</p>}
+        </header>
         <figure className="detail-gallery">
           <div className={`detail-media${photo?.illustrated ? " detail-media-editorial" : ""}`}>
-            <img className="detail-photo" src={photo?.url || product.image} alt={photo?.alt || product.name} />
+            <img className="detail-photo" src={photo?.url || product.image} alt={photo?.alt || product.name} fetchPriority="high" />
           </div>
-          {gallery.length > 1 && (
-            <div className="detail-thumbs" aria-label="Product photos">
-              {gallery.map((item) => (
-                <button type="button" key={item.url} aria-label={item.alt || "View photo"}
+          {thumbnails.length > 1 && (
+            <div className="detail-thumbs" role="group" aria-label="Product photos">
+              {thumbnails.map((item, index) => (
+                <button type="button" key={item.url} aria-label={`Photo ${index + 1}${item.alt ? `: ${item.alt}` : ""}`}
                   aria-pressed={item.url === photo?.url} onClick={() => setPicked(item.url)}>
                   <img src={item.url} alt="" loading="lazy" />
                 </button>
@@ -85,9 +95,6 @@ function Product({ product, colorWays }: { product: CatalogProduct; colorWays: C
           </figcaption>
         </figure>
         <div className="detail-copy">
-          <div className="eyebrow"><i />{shopCategory(product)}</div>
-          <h1>{product.name}</h1>
-          {product.description && <p>{product.description}</p>}
           <div className="detail-offer" aria-live="polite">
             {variant.priceCents !== undefined && <strong>{formatPrice.format(variant.priceCents / 100)} <small>USD</small></strong>}
             <span className={variant.inStock ? "stock-positive" : ""}>{variant.priceCents === undefined && !amazon ? "Price unavailable" : availability}</span>
@@ -172,7 +179,7 @@ export default function ProductDetail() {
   return (
     <section className="shop-section">
       <h1>Product unavailable</h1>
-      <Link to="/collections">Browse bedding</Link>
+      <Link className="solid" to="/collections">Browse bedding</Link>
     </section>
   );
 }

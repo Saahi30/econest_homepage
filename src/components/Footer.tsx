@@ -4,7 +4,7 @@ export default function Footer() {
   return (
     <footer className="store-footer">
       <Wordmark />
-      <nav>
+      <nav aria-label="Explore Econest">
         <Link to="/collections">Shop bedding</Link>
         <Link to="/craftsmanship">Our cotton</Link>
         <Link to="/about">Our story</Link>

@@ -35,6 +35,7 @@ const paths = {
     </>
   ),
   menu: <path d="M3 7h18M3 16h18" />,
+  close: <path d="m6 6 12 12M18 6 6 18" />,
 };
 export default function Icon({
   name,

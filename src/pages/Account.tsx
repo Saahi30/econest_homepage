@@ -50,6 +50,10 @@ export default function Account() {
     try {
       setData(await request(route, body));
       setEditing(null);
+      if (route === "logout") {
+        setRegister(false);
+        setTab("Orders");
+      }
     } catch (e) {
       setError(e instanceof Error ? e.message : "Please try again.");
     } finally {
