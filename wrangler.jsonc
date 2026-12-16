@@ -1,0 +1,64 @@
+{
+  "name": "econest-living-storefront",
+  "main": "server/worker.mjs",
+  "compatibility_date": "2026-07-01",
+  "compatibility_flags": ["nodejs_compat"],
+  "workers_dev": true,
+  "routes": [{ "pattern": "econestliving.in", "custom_domain": true }],
+  "preview_urls": false,
+  "vars": {
+    "VITE_RAZORPAY_KEY_ID": "rzp_live_UCfZ35Gw0lcBjE",
+    "RAZORPAY_LIVE_CHECKOUT": "true",
+    // Amazon MCF. Stays in sandbox until this is changed to "false".
+    "SP_API_SANDBOX": "true",
+    "SP_API_MARKETPLACE_ID": "ATVPDKIKX0DER",
+    // Order emails (Resend). RESEND_API_KEY is a secret: `wrangler secret put RESEND_API_KEY`.
+    "SITE_URL": "https://econestliving.in",
+    "ORDER_EMAIL_FROM": "Econest Living <orders@ai.econestliving.in>",
+    "SUPPORT_EMAIL": "Econestexport@gmail.com",
+  },
+  "triggers": { "crons": ["*/5 * * * *"] },
+  "observability": {
+    "logs": {
+      "enabled": true,
+      "head_sampling_rate": 1,
+      "invocation_logs": true,
+      "persist": true,
+    },
+    "traces": {
+      "enabled": true,
+      "head_sampling_rate": 1,
+      "persist": true,
+    },
+    "issues": {
+      "enabled": true,
+    },
+  },
+  "assets": {
+    "directory": "./dist",
+    "binding": "ASSETS",
+    "not_found_handling": "single-page-application",
+    "run_worker_first": ["/api/*"],
+  },
+  "d1_databases": [
+    {
+      "binding": "ACCOUNTS",
+      "database_name": "econest-living-accounts",
+      "database_id": "5e25a399-8093-47c7-b63d-afbce9e3cd0f",
+      "migrations_dir": "server/migrations",
+    },
+  ],
+  "r2_buckets": [
+    {
+      "binding": "MEDIA",
+      "bucket_name": "econest-living-media",
+    },
+  ],
+  "ratelimits": [
+    {
+      "name": "AUTH_RATE",
+      "namespace_id": "64291701",
+      "simple": { "limit": 20, "period": 60 },
+    },
+  ],
+}
