@@ -513,65 +513,63 @@
 }
 .fabric-zoom-inner {
   display: grid;
-  grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr);
+  grid-template-columns: minmax(0, 1.55fr) minmax(0, 1fr);
   align-items: center;
   gap: clamp(24px, 6vw, 88px);
   padding-block: clamp(38px, 6vw, 84px);
 }
 .fabric-zoom-stage {
-  aspect-ratio: 5 / 4;
-  background: radial-gradient(ellipse at 40% 32%, #fbf6ec, #ded0bd);
+  aspect-ratio: 3 / 2;
 }
-.fabric-zoom-stage canvas {
+.fabric-zoom-stage[role="slider"] {
+  cursor: ew-resize;
+  touch-action: pan-y;
+  user-select: none;
+}
+.fabric-zoom-stage img {
+  pointer-events: none;
+}
+.fabric-zoom-scale {
   position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  outline-offset: -5px;
-  cursor: grab;
-  touch-action: none;
-}
-.fabric-zoom-stage canvas:active {
-  cursor: grabbing;
-}
-.fabric-zoom-stage[data-viewer-status="loading"] canvas {
-  visibility: hidden;
-}
-.bed-viewer-launch,
-.bed-viewer-message,
-.bed-viewer-controls {
-  position: absolute;
-  left: 50%;
-  bottom: 16px;
-  transform: translateX(-50%);
-  white-space: nowrap;
-}
-.bed-viewer-message {
-  padding: 10px 14px;
+  top: 12px;
+  left: 12px;
+  padding: 5px 10px;
   background: var(--paper);
-  font-size: 13px;
+  color: var(--ink);
+  font-size: 12px;
+  font-weight: 600;
 }
-.bed-viewer-controls {
+.fabric-viewer-toolbar {
+  display: flex;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 12px;
+}
+.fabric-viewer-toolbar .solid {
+  min-height: 44px;
+  padding: 8px 14px;
+}
+.fabric-viewer-controls {
   display: flex;
   background: var(--paper);
   border: 1px solid var(--rule);
 }
-.bed-viewer-controls button {
+.fabric-viewer-controls button {
   min-width: 44px;
   min-height: 44px;
-  padding-inline: 12px;
   color: var(--brown);
   cursor: pointer;
-  font-size: 13px;
-  font-weight: 600;
-}
-.bed-viewer-controls button + button {
-  border-left: 1px solid var(--rule);
-}
-.bed-viewer-controls button[aria-label] {
   font-size: 20px;
 }
-.bed-viewer-controls button:hover {
+.fabric-viewer-controls button + button {
+  border-left: 1px solid var(--rule);
+}
+.fabric-viewer-toolbar button:disabled {
+  cursor: default;
+  opacity: 0.48;
+}
+.fabric-viewer-controls button:hover:not(:disabled) {
   background: var(--linen);
 }
 .fabric-zoom-copy h2 {

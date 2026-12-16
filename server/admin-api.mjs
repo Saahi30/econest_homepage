@@ -532,8 +532,11 @@ async function listOrders(db, params) {
   const query = (params.get("q") || "").trim().toLowerCase().slice(0, 100);
   const where = [];
   const args = [];
-  if (filter === "unpaid") where.push("o.paid_at IS NULL");
-  else if (fulfillmentStates.includes(filter)) {
+  if (filter === "unpaid") where.push("o.paid_at IS NULL AND o.fulfillment<>'cancelled'");
+  else if (filter === "cancelled") {
+    // Unpaid orders can be cancelled too, so this tab isn't limited to paid ones.
+    where.push("o.fulfillment='cancelled'");
+  } else if (fulfillmentStates.includes(filter)) {
     where.push("o.paid_at IS NOT NULL AND o.fulfillment=?");
     args.push(filter);
   } else if (filter !== "all") reject(400, "Unknown filter.");
@@ -559,7 +562,8 @@ async function listOrders(db, params) {
   for (const state of fulfillmentStates) tally[state] = 0;
   for (const c of counts) {
     tally.all += c.n;
-    if (c.paid) tally[c.fulfillment] = (tally[c.fulfillment] ?? 0) + c.n;
+    if (c.fulfillment === "cancelled") tally.cancelled += c.n;
+    else if (c.paid) tally[c.fulfillment] = (tally[c.fulfillment] ?? 0) + c.n;
     else tally.unpaid += c.n;
   }
   const staleBefore = Date.now() - 7 * day;

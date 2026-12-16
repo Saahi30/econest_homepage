@@ -1,6 +1,6 @@
 import { useState, type CSSProperties } from "react";
 import { Link } from "react-router-dom";
-import BedViewer from "@/components/BedViewer";
+import FabricViewer from "@/components/FabricViewer";
 import Icon from "@/components/Icon";
 
 export function RoomComparison() {
@@ -70,11 +70,11 @@ export function FabricZoom() {
   return (
     <section className="fabric-zoom" aria-labelledby="fabric-zoom-title">
       <div className="fabric-zoom-inner">
-        <BedViewer />
+        <FabricViewer />
         <div className="fabric-zoom-copy">
           <div className="eyebrow"><i /> Our cotton</div>
           <h2 id="fabric-zoom-title">From bed to thread.</h2>
-          <p>Rotate the bed to see how the sheet wraps around the mattress. Zoom in to follow the folds and get close to the weave.</p>
+          <p>Zoom through the soft folds of the sheet and into the weave, until you can see the fine yarns that give cotton sateen its smooth surface.</p>
           <div className="fabric-zoom-detail">
             <h3>1000 thread count cotton sateen</h3>
             <p>
