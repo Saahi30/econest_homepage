@@ -77,6 +77,16 @@ export function useCatalog(): Catalog {
 
 export const formatPrice = new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" });
 
+export function startingPriceLabel(product: Product): string {
+  const available = product.variants.filter((variant) => variant.inStock || variant.amazonAvailable);
+  const prices = available.flatMap((variant) =>
+    variant.priceCents === undefined ? [] : [variant.priceCents],
+  );
+  if (prices.length > 0) return `From ${formatPrice.format(Math.min(...prices) / 100)}`;
+  if (product.source === "amazon" && available.length === 0) return "Currently unavailable";
+  return "View options";
+}
+
 export function shopCategory(product: Product): string {
   if (product.category) return product.category;
   if (product.id === "sheet-set") return "Sheet sets";

@@ -4,7 +4,7 @@ import { FabricZoom, RoomComparison } from "@/components/BeddingFeatures";
 import Icon from "@/components/Icon";
 import SEO from "@/components/SEO";
 import { colorWays } from "@/data";
-import { editorialPhoto, formatPrice, shopCategory, useCatalog, type Product } from "@/data/catalog";
+import { editorialPhoto, shopCategory, startingPriceLabel, useCatalog, type Product } from "@/data/catalog";
 
 const bedroomPhotos = new Map([
   ["Ivory", "/images/econest-home-ivory.webp"],
@@ -21,8 +21,6 @@ export function ProductGrid({ products }: { products: Product[] }) {
     <div className="product-grid">
       {products.map((product) => {
         const editorial = editorialPhoto(product);
-        const available = product.variants.filter((variant) => variant.inStock || variant.amazonAvailable);
-        const prices = available.flatMap((variant) => variant.priceCents === undefined ? [] : [variant.priceCents]);
         return (
           <Link className={`product-card${product.source === "amazon" && !editorial ? " amazon-card" : ""}`} key={product.id} to={"/product/" + product.id}>
             <div className="card-photo">
@@ -35,8 +33,7 @@ export function ProductGrid({ products }: { products: Product[] }) {
                 <Icon name="arrow" />
               </div>
               <div className="card-purchase">
-                <span>{prices.length > 0 ? `From ${formatPrice.format(Math.min(...prices) / 100)}`
-                  : product.source === "amazon" && available.length === 0 ? "Currently unavailable" : "View options"}</span>
+                <span>{startingPriceLabel(product)}</span>
                 <span>{product.colors.length} {product.colors.length === 1 ? "colour" : "colours"}</span>
               </div>
             </div>
@@ -53,10 +50,30 @@ export default function Home() {
     return product ? [product] : [];
   });
   const [index, setIndex] = useState(0);
+  const [slides, setSlides] = useState<{ current: number; previous: number | null }>({
+    current: 0,
+    previous: null,
+  });
   const [playing, setPlaying] = useState(
     () => !window.matchMedia("(prefers-reduced-motion: reduce)").matches,
   );
-  const room = bedrooms[index];
+  const room = bedrooms[slides.current];
+
+  useEffect(() => {
+    if (index === slides.current) return;
+    let cancelled = false;
+    const next = new Image();
+    next.src = bedrooms[index].preview;
+    void next.decode().then(
+      () => {
+        if (!cancelled) setSlides({ current: index, previous: slides.current });
+      },
+      () => {
+        // Keep the current photo in place if the incoming image cannot load.
+      },
+    );
+    return () => { cancelled = true; };
+  }, [index, slides.current]);
 
   useEffect(() => {
     const preference = window.matchMedia("(prefers-reduced-motion: reduce)");
@@ -119,12 +136,21 @@ export default function Home() {
           </div>
         </div>
         <div className="hero-photo">
-          <img
-            key={room.preview}
-            fetchPriority={index === 0 ? "high" : "auto"}
-            src={room.preview}
-            alt={room.name + " Egyptian cotton bedding in a sunlit bedroom"}
-          />
+          {[slides.previous, slides.current].map((slideIndex) => {
+            if (slideIndex === null) return null;
+            const slide = bedrooms[slideIndex];
+            const active = slideIndex === slides.current;
+            return (
+              <img
+                key={slide.preview}
+                className={active && slides.previous !== null ? "hero-photo-entering" : undefined}
+                fetchPriority={slides.previous === null ? "high" : "auto"}
+                src={slide.preview}
+                alt={active ? slide.name + " Egyptian cotton bedding in a sunlit bedroom" : ""}
+                aria-hidden={active ? undefined : true}
+              />
+            );
+          })}
           <div className="photo-caption">
             <span className="photo-label">COLOR INSPIRATION</span>
             <span aria-live={playing ? "off" : "polite"}>{room.name}</span>
