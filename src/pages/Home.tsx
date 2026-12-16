@@ -1,13 +1,20 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
+import { FabricZoom, RoomComparison } from "@/components/BeddingFeatures";
 import Icon from "@/components/Icon";
 import SEO from "@/components/SEO";
 import { colorWays } from "@/data";
 import { editorialPhoto, formatPrice, shopCategory, useCatalog, type Product } from "@/data/catalog";
 
-const bedrooms = colorWays.filter(({ name }) =>
-  ["Ivory", "Sage", "Light Blue"].includes(name),
-).map((room) => room.name === "Ivory" ? { ...room, preview: "/images/econest-cotton-bedroom.webp" } : room);
+const bedroomPhotos = new Map([
+  ["Ivory", "/images/econest-home-ivory.webp"],
+  ["Sage", "/images/econest-home-sage.webp"],
+  ["Light Blue", "/images/econest-home-blue.webp"],
+]);
+const bedrooms = colorWays.flatMap((room) => {
+  const preview = bedroomPhotos.get(room.name);
+  return preview ? [{ ...room, preview }] : [];
+});
 
 export function ProductGrid({ products }: { products: Product[] }) {
   return (
@@ -187,28 +194,8 @@ export default function Home() {
         </div>
         <ProductGrid products={featured.length ? featured : products.slice(0, 3)} />
       </section>
-      <section className="fabric">
-        <img
-          src="/images/econest-cotton-drape.webp"
-          alt="Illustration of the folds and subtle sheen of cotton sateen"
-          loading="lazy"
-        />
-        <div>
-          <div className="eyebrow">
-            <i />
-            Our cotton
-          </div>
-          <h2>A closer feel.</h2>
-          <p>
-            Long cotton fibres spin into smooth yarn. A sateen weave brings
-            those yarns to the surface, giving the sheets their gentle sheen and
-            fluid drape.
-          </p>
-          <Link className="text-link" to="/craftsmanship">
-            Explore our cotton <Icon name="arrow" size={17} />
-          </Link>
-        </div>
-      </section>
+      <RoomComparison />
+      <FabricZoom />
     </div>
   );
 }
