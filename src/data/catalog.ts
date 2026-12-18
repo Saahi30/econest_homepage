@@ -87,6 +87,19 @@ export function startingPriceLabel(product: Product): string {
   return "View options";
 }
 
+export type Availability = "in-stock" | "amazon" | "sold-out" | "updating";
+
+/** in-stock: buyable here. amazon: buyable only on Amazon. sold-out: unavailable everywhere. */
+export function availabilityOf(variant: Variant): Availability {
+  if (variant.inStock) return "in-stock";
+  if (variant.amazonAvailable) return "amazon";
+  return variant.inStock === null ? "updating" : "sold-out";
+}
+
+/** False only when every variant is sold out; such products are kept off the shop pages. */
+export const isProductAvailable = (product: Product): boolean =>
+  product.variants.some((variant) => availabilityOf(variant) !== "sold-out");
+
 export function shopCategory(product: Product): string {
   if (product.category) return product.category;
   if (product.id === "sheet-set") return "Sheet sets";

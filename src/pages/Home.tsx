@@ -4,7 +4,7 @@ import { FabricZoom, RoomComparison } from "@/components/BeddingFeatures";
 import Icon from "@/components/Icon";
 import SEO from "@/components/SEO";
 import { colorWays } from "@/data";
-import { editorialPhoto, shopCategory, startingPriceLabel, useCatalog, type Product } from "@/data/catalog";
+import { editorialPhoto, isProductAvailable, shopCategory, startingPriceLabel, useCatalog, type Product } from "@/data/catalog";
 
 const bedroomPhotos = new Map([
   ["Ivory", "/images/econest-home-ivory.webp"],
@@ -47,7 +47,7 @@ export default function Home() {
   const { products } = useCatalog();
   const featured = ["sheet-set", "fitted-sheet", "pillowcase-set"].flatMap((id) => {
     const product = products.find((item) => item.id === id);
-    return product ? [product] : [];
+    return product && isProductAvailable(product) ? [product] : [];
   });
   const [index, setIndex] = useState(0);
   const [slides, setSlides] = useState<{ current: number; previous: number | null }>({

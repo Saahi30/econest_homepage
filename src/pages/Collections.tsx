@@ -1,6 +1,6 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Link, useLocation } from "react-router-dom";
-import { editorialPhoto, shopCategory, startingPriceLabel, useCatalog } from "@/data/catalog";
+import { editorialPhoto, isProductAvailable, shopCategory, startingPriceLabel, useCatalog } from "@/data/catalog";
 import Icon from "@/components/Icon";
 import SEO from "@/components/SEO";
 import { ProductGrid } from "./Home";
@@ -34,7 +34,9 @@ const beddingCategories = [
 ];
 
 export default function Collections() {
-  const { products, colorWays, ready } = useCatalog();
+  const catalog = useCatalog();
+  const { colorWays, ready } = catalog;
+  const products = useMemo(() => catalog.products.filter(isProductAvailable), [catalog.products]);
   const { hash, search } = useLocation();
   const [shadeName, setShadeName] = useState("");
   const shade = colorWays.find((color) => color.name === shadeName) ?? colorWays[0];

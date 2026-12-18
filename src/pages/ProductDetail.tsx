@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { Link, useParams, useSearchParams } from "react-router-dom";
 import {
-  editorialPhoto, formatPrice, shopCategory, swatchColor, useCatalog,
+  availabilityOf, editorialPhoto, formatPrice, shopCategory, swatchColor, useCatalog,
   type ColorWay, type Product as CatalogProduct, type Variant,
 } from "@/data/catalog";
 import RazorpayCheckout from "@/components/RazorpayCheckout";
@@ -9,6 +9,9 @@ import SEO from "@/components/SEO";
 import Icon from "@/components/Icon";
 
 const rank = (variant: Variant) => Number(Boolean(variant.inStock && variant.priceCents)) * 2 + Number(Boolean(variant.amazonAvailable));
+
+const soldOut = (variants: Variant[]) => variants.every((item) => availabilityOf(item) === "sold-out");
+const statusText = { "in-stock": "In stock", amazon: "Available on Amazon", "sold-out": "Sold out", updating: "Stock updating" } as const;
 
 function preferred(variants: Variant[]) {
   return variants.reduce<Variant | undefined>((best, item) => !best || rank(item) > rank(best) ? item : best, undefined);
@@ -50,8 +53,11 @@ function Product({ product, colorWays }: { product: CatalogProduct; colorWays: C
   const chosenVariant = params.has("variant") || Boolean(shade || fallbackChoice);
   const photo = (picked ? gallery.get(picked) : undefined)
     ?? (chosenVariant ? photos[0] : editorial) ?? thumbnails[0] ?? product.images[0];
-  const availability = variant.inStock === null ? "Stock updating" : variant.inStock
-    ? "In stock" : variant.amazonAvailable ? "Available on Amazon" : "Out of stock";
+  const status = availabilityOf(variant);
+  const availability = status === "sold-out" ? "Out of stock" : statusText[status];
+  const notifyLink = `mailto:Econestexport@gmail.com?subject=${encodeURIComponent(
+    `Notify me when back in stock: ${product.name} (${[variant.size, variant.color].filter(Boolean).join(", ")})`,
+  )}`;
 
   function select(next: Variant | undefined) {
     if (!next) return;
@@ -96,19 +102,21 @@ function Product({ product, colorWays }: { product: CatalogProduct; colorWays: C
         </figure>
         <div className="detail-copy">
           <div className="detail-offer" aria-live="polite">
-            {variant.priceCents !== undefined && <strong>{formatPrice.format(variant.priceCents / 100)} <small>USD</small></strong>}
+            {variant.priceCents !== undefined && status !== "sold-out" && <strong>{formatPrice.format(variant.priceCents / 100)} <small>USD</small></strong>}
             <span className={variant.inStock ? "stock-positive" : ""}>{variant.priceCents === undefined && !amazon ? "Price unavailable" : availability}</span>
           </div>
           <fieldset>
             <legend>Size</legend>
             <div className="options">
               {sizes.map((size) => (
-                <button type="button" aria-pressed={size === variant.size} key={size} onClick={() => {
+                <button type="button" aria-pressed={size === variant.size} key={size}
+                  className={soldOut(options.filter((item) => item.size === size)) ? "is-sold-out" : undefined}
+                  onClick={() => {
                   const candidates = options.filter((item) => item.size === size);
                   const next = preferred(candidates.filter((item) => item.color === variant.color && item.pack === variant.pack))
                     ?? preferred(candidates.filter((item) => item.color === variant.color)) ?? preferred(candidates);
                   select(next);
-                }}>{size}</button>
+                }}>{size}{soldOut(options.filter((item) => item.size === size)) && <small>Sold out</small>}</button>
               ))}
             </div>
           </fieldset>
@@ -117,10 +125,12 @@ function Product({ product, colorWays }: { product: CatalogProduct; colorWays: C
               <legend>Pack size</legend>
               <div className="options">
                 {packs.map((pack) => (
-                  <button type="button" aria-pressed={pack === variant.pack} key={pack ?? "default"} onClick={() => {
+                  <button type="button" aria-pressed={pack === variant.pack} key={pack ?? "default"}
+                    className={soldOut(sameSize.filter((item) => item.pack === pack)) ? "is-sold-out" : undefined}
+                    onClick={() => {
                     const candidates = sameSize.filter((item) => item.pack === pack);
                     select(preferred(candidates.filter((item) => item.color === variant.color)) ?? preferred(candidates));
-                  }}>{pack === 1 ? "Single sheet" : pack ? `Pack of ${pack}` : "Standard pack"}</button>
+                  }}>{pack === 1 ? "Single sheet" : pack ? `Pack of ${pack}` : "Standard pack"}{soldOut(sameSize.filter((item) => item.pack === pack)) && <small>Sold out</small>}</button>
                 ))}
               </div>
             </fieldset>
@@ -132,11 +142,14 @@ function Product({ product, colorWays }: { product: CatalogProduct; colorWays: C
                 const candidates = samePack.filter((item) => item.color === color);
                 const background = swatchColor(color, colorWays);
                 return (
-                  <button type="button" aria-pressed={color === variant.color} key={color} onClick={() => {
-                    select(preferred(candidates));
-                  }}>
+                  <button type="button" aria-pressed={color === variant.color} key={color}
+                    className={soldOut(candidates) ? "is-sold-out" : undefined}
+                    onClick={() => {
+                      select(preferred(candidates));
+                    }}>
                     {background && <b className={color.endsWith(" Stripe") ? "striped-swatch" : undefined} style={{ backgroundColor: background }} />}
                     {color}
+                    {soldOut(candidates) && <small>Sold out</small>}
                   </button>
                 );
               })}
@@ -146,14 +159,22 @@ function Product({ product, colorWays }: { product: CatalogProduct; colorWays: C
             <label className="variant-list">
               Listing
               <select value={variant.sku} onChange={(event) => select(matching.find((item) => item.sku === event.target.value))}>
-                {matching.map((item) => <option value={item.sku} key={item.sku}>{item.asin} {item.inStock ? "· In stock" : ""}</option>)}
+                {matching.map((item, index) => (
+                  <option value={item.sku} key={item.sku}>
+                    Option {index + 1}{item.priceCents !== undefined && availabilityOf(item) !== "sold-out" ? ` · ${formatPrice.format(item.priceCents / 100)}` : ""} · {availabilityOf(item) === "sold-out" ? "Sold out" : statusText[availabilityOf(item)]}
+                  </option>
+                ))}
               </select>
             </label>
           )}
           <div className="detail-actions">
             <RazorpayCheckout productId={product.id} productName={product.name}
               sku={variant.sku} size={variant.size} color={variant.color} pack={variant.pack} price={price} amazon={amazon} />
-            {amazonLink && (
+            {status === "sold-out" ? (
+              <a className="amazon-buy" href={notifyLink}>
+                Email me when it's back <Icon name="arrow" size={18} />
+              </a>
+            ) : amazonLink && (
               <a className="amazon-buy" href={amazonLink} target="_blank" rel="noopener noreferrer">
                 {variant.amazonAvailable ? "Shop on Amazon" : "View on Amazon"} <Icon name="arrow" size={18} />
               </a>
