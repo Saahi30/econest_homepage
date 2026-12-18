@@ -6,6 +6,7 @@ interface SEOProps {
   type?: string;
   name?: string;
   image?: string;
+  noindex?: boolean;
 }
 
 export default function SEO({ 
@@ -13,13 +14,15 @@ export default function SEO({
   description, 
   type = 'website', 
   name = 'Econest Living',
-  image = '/og-image.jpg' 
+  image = '/images/econest-bedding-ivory.jpg',
+  noindex = false
 }: SEOProps) {
   return (
     <Helmet>
       {/* Standard metadata tags */}
       <title>{title}</title>
       <meta name='description' content={description} />
+      {noindex && <meta name="robots" content="noindex, nofollow" />}
       
       {/* OpenGraph tags */}
       <meta property="og:title" content={title} />
