@@ -139,7 +139,7 @@ export async function handleLiveCheckout(route, data, requestHeaders, headers, {
       if (variant.stock !== null && variant.stock <= 0)
         return json({ error: `${variant.listingName ?? "An item"} is currently sold out.` }, 409);
       if (variant.stock !== null && variant.stock < quantity)
-        return json({ error: `Only ${variant.stock} of ${variant.listingName ?? "this item"} left. Lower the quantity to continue.` }, 409);
+        return json({ error: `We don’t have that many of ${variant.listingName ?? "this item"} at the moment. Please choose a smaller quantity.` }, 409);
     }
     if (!(await throttle("checkout")))
       return json({ error: "Too many checkout attempts. Please try again later." }, 429);
