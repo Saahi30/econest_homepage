@@ -266,10 +266,10 @@ async function summary(db) {
       now - 14 * day,
     ),
     db.all(
-      `SELECT o.product_id,o.size,o.color,COUNT(*) AS units,SUM(o.amount) AS revenue,
-         COALESCE(o.listing_name,(SELECT name FROM products WHERE id=o.product_id)) AS product
-       FROM checkout_orders o WHERE ${liveOrders}
-       GROUP BY o.product_id,o.size,o.color ORDER BY units DESC, revenue DESC LIMIT 5`,
+      `SELECT i.product_id,i.size,i.color,SUM(i.quantity) AS units,SUM(i.unit_price_cents*i.quantity) AS revenue,
+         COALESCE(MAX(i.listing_name),(SELECT name FROM products WHERE id=i.product_id)) AS product
+       FROM order_items i JOIN checkout_orders o ON o.reference=i.reference WHERE ${liveOrders}
+       GROUP BY i.product_id,i.size,i.color ORDER BY units DESC, revenue DESC LIMIT 5`,
     ),
     db.all(
       `SELECT reference,product_id,size,color,amount,placed_at,paid_at,fulfillment,shipping_address
@@ -324,7 +324,7 @@ async function listProducts(db) {
     db.all("SELECT * FROM product_images ORDER BY sort_order,id"),
     db.all("SELECT * FROM colors ORDER BY sort_order,name"),
     db.all(
-      `SELECT product_id,size,color,COUNT(*) AS n FROM checkout_orders GROUP BY product_id,size,color`,
+      `SELECT product_id,size,color,SUM(quantity) AS n FROM order_items GROUP BY product_id,size,color`,
     ),
   ]);
   const unitsFor = (p, v) =>
@@ -440,7 +440,7 @@ async function deleteVariant(db, data) {
   const sku = text(data, "sku", 40);
   const variant = await db.get("SELECT product_id,size,color FROM variants WHERE sku=?", sku);
   if (!variant) reject(404, "SKU not found.");
-  if (await db.get("SELECT 1 AS n FROM checkout_orders WHERE product_id=? AND size=? AND color=? LIMIT 1", variant.product_id, variant.size, variant.color))
+  if (await db.get("SELECT 1 AS n FROM order_items WHERE product_id=? AND size=? AND color=? LIMIT 1", variant.product_id, variant.size, variant.color))
     reject(409, "This SKU has orders. Mark it inactive instead of deleting it.");
   await db.run("DELETE FROM variants WHERE sku=?", sku);
   return { ok: true };
@@ -555,6 +555,19 @@ async function listOrders(db, params) {
      ORDER BY o.placed_at DESC LIMIT 200`,
     ...args,
   );
+  const itemRows = rows.length
+    ? await db.all(
+        `SELECT i.reference,i.line,i.size,i.color,i.quantity,i.sku,
+           COALESCE(i.listing_name,(SELECT name FROM products p WHERE p.id=i.product_id)) AS name
+         FROM order_items i WHERE i.reference IN (${rows.map(() => "?").join(",")}) ORDER BY i.reference,i.line`,
+        ...rows.map((row) => row.reference),
+      )
+    : [];
+  const itemsByOrder = new Map();
+  for (const item of itemRows) {
+    const { reference, ...line } = item;
+    itemsByOrder.set(reference, [...(itemsByOrder.get(reference) ?? []), line]);
+  }
   const counts = await db.all(
     "SELECT paid_at IS NOT NULL AS paid, fulfillment, COUNT(*) AS n FROM checkout_orders GROUP BY paid, fulfillment",
   );
@@ -578,6 +591,9 @@ async function listOrders(db, params) {
       void shipping_address;
       return {
         ...rest,
+        items: itemsByOrder.get(row.reference) ?? [{
+          line: 1, name: row.product_name ?? row.product_id, size: row.size, color: row.color, quantity: 1, sku: row.sku,
+        }],
         paid: row.paid_at != null,
         paymentState: row.paid_at != null ? "Paid" : row.placed_at <= staleBefore ? "Payment unconfirmed" : "Awaiting payment",
         shipping,

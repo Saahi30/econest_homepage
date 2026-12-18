@@ -2,7 +2,7 @@ import { randomBytes } from "node:crypto";
 import Razorpay from "razorpay";
 import { shippingCountries } from "../src/data/checkout.mjs";
 import { postcodes, validPhone } from "./shipping.mjs";
-import { quote } from "./coupons.mjs";
+import { quoteCart, readCartItems } from "./coupons.mjs";
 import { mcfConfig, queueMcf } from "./mcf.mjs";
 import { orderMilestone } from "./orders.mjs";
 import { addBusinessDays, trackToken } from "./order-core.mjs";
@@ -83,8 +83,13 @@ async function recordPaid(db, env, order, payment) {
     payment.id, now, addBusinessDays(now), order.razorpay_order_id,
   );
   // Only the call that marks the order paid takes stock, so retries and the reconciler never double count.
-  if (result.changes && order.sku && !order.amazon_sku)
-    await db.run("UPDATE variants SET stock=MAX(stock-1,0) WHERE sku=? AND stock IS NOT NULL", order.sku);
+  if (result.changes) {
+    const lines = await db.all("SELECT sku,amazon_sku,quantity FROM order_items WHERE reference=?", order.reference);
+    for (const line of lines) {
+      if (line.sku && !line.amazon_sku)
+        await db.run("UPDATE variants SET stock=MAX(stock-?,0) WHERE sku=? AND stock IS NOT NULL", line.quantity, line.sku);
+    }
+  }
   // Same once-only guard: queue the order for Amazon MCF. The cron submits it, so a slow Amazon never delays payment confirmation.
   if (result.changes) {
     try {
@@ -115,31 +120,41 @@ export async function handleLiveCheckout(route, data, requestHeaders, headers, {
 
   if (route === "/api/create-order") {
     if (!liveOptions(env).enabled) return json({ error: "Live checkout is unavailable." }, 503);
-    const { productId, sku, size, color } = data;
+    const items = readCartItems(data);
+    if (!items) return json({ error: "This product option is unavailable for purchase." }, 400);
     const shipping = readShipping(data.shipping);
     if (!shipping) return json({ error: "Check your shipping address, postal code and contact details." }, 400);
     let priced;
     try {
-      priced = await quote(db, { productId, sku, size, color, code: data.coupon, email: shipping.email, userId: user?.id });
+      priced = await quoteCart(db, { items, code: data.coupon, email: shipping.email, userId: user?.id });
     } catch (error) {
       if (error.status) return json({ error: error.message }, error.status);
       throw error;
     }
-    if (!priced) return json({ error: "This product option is unavailable for purchase." }, 400);
-    const { variant, total: amount, discount, coupon } = priced;
-    if (variant.amazonSku && (!liveOptions(env).amazon || shipping.country !== "US"))
-      return json({ error: "Store checkout for this item is currently unavailable at this shipping address." }, 409);
-    if (variant.stock !== null && variant.stock <= 0)
-      return json({ error: "This option is currently sold out." }, 409);
+    if (!priced) return json({ error: "An item in your order is unavailable for purchase." }, 400);
+    const { lines, total: amount, discount, coupon } = priced;
+    for (const { variant, quantity } of lines) {
+      if (variant.amazonSku && (!liveOptions(env).amazon || shipping.country !== "US"))
+        return json({ error: "Store checkout for this item is currently unavailable at this shipping address." }, 409);
+      if (variant.stock !== null && variant.stock <= 0)
+        return json({ error: `${variant.listingName ?? "An item"} is currently sold out.` }, 409);
+      if (variant.stock !== null && variant.stock < quantity)
+        return json({ error: `Only ${variant.stock} of ${variant.listingName ?? "this item"} left. Lower the quantity to continue.` }, 409);
+    }
     if (!(await throttle("checkout")))
       return json({ error: "Too many checkout attempts. Please try again later." }, 429);
 
     const reference = `ECO-${randomBytes(10).toString("hex").toUpperCase()}`;
+    const first = lines[0];
     let order;
     try {
       order = await razorpay.orders.create({
         amount, currency, receipt: reference, partial_payment: false,
-        notes: { product_id: productId, size, color, ...(coupon ? { coupon: coupon.code } : {}) },
+        notes: {
+          product_id: first.productId, size: first.size, color: first.color,
+          ...(lines.length > 1 ? { items: String(lines.length) } : {}),
+          ...(coupon ? { coupon: coupon.code } : {}),
+        },
       });
     } catch (error) {
       console.error("Live Razorpay order creation failed", error?.statusCode ?? "network");
@@ -149,14 +164,24 @@ export async function handleLiveCheckout(route, data, requestHeaders, headers, {
       return json({ error: "Checkout could not start. Please try again." }, 502);
 
     const now = Date.now();
+    const label = ({ size, variant }) => (variant.pack ? `${size} · Pack of ${variant.pack}` : size);
     await db.run(
       `INSERT INTO checkout_orders
        (reference,user_id,razorpay_order_id,product_id,size,color,sku,amount,shipping_address,currency,placed_at,next_check_at,coupon_code,discount_cents,amazon_sku,listing_name,listing_image)
        VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
-      reference, user?.id ?? null, order.id, productId, variant.pack ? `${size} · Pack of ${variant.pack}` : size, color, variant.sku, amount,
+      reference, user?.id ?? null, order.id, first.productId, label(first), first.color, first.variant.sku, amount,
       JSON.stringify(shipping), currency, now, now + 10 * minute, coupon?.code ?? null, discount,
-      variant.amazonSku ?? null, variant.listingName ?? null, variant.listingImage ?? null,
+      first.variant.amazonSku ?? null, first.variant.listingName ?? null, first.variant.listingImage ?? null,
     );
+    for (const [index, line] of lines.entries()) {
+      await db.run(
+        `INSERT INTO order_items
+         (reference,line,product_id,sku,amazon_sku,size,color,quantity,unit_price_cents,listing_name,listing_image)
+         VALUES (?,?,?,?,?,?,?,?,?,?,?)`,
+        reference, index + 1, line.productId, line.variant.sku, line.variant.amazonSku ?? null, label(line), line.color,
+        line.quantity, line.variant.price_cents, line.variant.listingName ?? null, line.variant.listingImage ?? null,
+      );
+    }
     headers.set(tokenHeader, createOrderToken(order.id, account.key_secret));
     return json({ order_id: order.id, amount, currency, reference });
   }

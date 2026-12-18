@@ -56,8 +56,15 @@ function Detail({ order, mcf, onSaved, onClose }: { order: AdminOrder; mcf: Mcf;
         <button className="btn small ghost" onClick={onClose} aria-label="Close order">✕</button>
       </div>
       <dl className="kv">
-        <dt>Item</dt>
-        <dd>{order.product_name ?? order.product_id}<small className="block">{order.size} / {order.color}{order.sku && <> · <code>{order.sku}</code></>}</small></dd>
+        <dt>{order.items.length > 1 ? "Items" : "Item"}</dt>
+        <dd>
+          {order.items.map((item) => (
+            <div key={item.line}>
+              {item.quantity > 1 && <>{item.quantity} × </>}{item.name ?? order.product_id}
+              <small className="block">{item.size} / {item.color}{item.sku && <> · <code>{item.sku}</code></>}</small>
+            </div>
+          ))}
+        </dd>
         <dt>Total</dt>
         <dd>
           {usd(order.amount)} {order.currency}
@@ -151,7 +158,11 @@ export default function Orders() {
                     <td className="nowrap">{shortWhen(o.placed_at)}</td>
                     <td><button className="linkish" onClick={() => setOpen(o.reference)}><code>{o.reference}</code></button></td>
                     <td>{o.shipping.name}<small className="block">{o.shipping.email}</small></td>
-                    <td>{o.product_name ?? o.product_id}<small className="block">{o.size} / {o.color}</small></td>
+                    <td>
+                      {o.items.length > 1
+                        ? <>{o.items.reduce((n, i) => n + i.quantity, 0)} items<small className="block">{o.items[0].name ?? o.product_id} + {o.items.length - 1} more</small></>
+                        : <>{o.items[0].quantity > 1 && <>{o.items[0].quantity} × </>}{o.product_name ?? o.product_id}<small className="block">{o.size} / {o.color}</small></>}
+                    </td>
                     <td className="num">{usd(o.amount)}</td>
                     <td>
                       {o.paid ? <Badge tone={fulfillmentTone(o.fulfillment)}>{fulfillmentLabels[o.fulfillment]}</Badge> : <Badge tone="mute">{o.paymentState}</Badge>}

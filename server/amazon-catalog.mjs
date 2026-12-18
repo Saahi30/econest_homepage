@@ -258,10 +258,17 @@ export async function amazonStorefront(db, { adjustForOrders = true } = {}) {
   if (fresh && adjustForOrders) {
     // Account for paid units Amazon has not accepted yet, and those submitted during the snapshot read.
     const committed = new Map((await db.all(
-      `SELECT amazon_sku, COUNT(*) AS quantity FROM checkout_orders
-       WHERE amazon_sku IS NOT NULL AND paid_at IS NOT NULL AND fulfillment NOT IN ('cancelled','refunded')
-         AND (mcf_submitted_at IS NULL OR mcf_submitted_at>=?) GROUP BY amazon_sku`,
-      snapshot.synced_at,
+      `SELECT amazon_sku, SUM(quantity) AS quantity FROM (
+         SELECT i.amazon_sku, i.quantity FROM order_items i JOIN checkout_orders o ON o.reference=i.reference
+         WHERE i.amazon_sku IS NOT NULL AND o.paid_at IS NOT NULL AND o.fulfillment NOT IN ('cancelled','refunded')
+           AND (o.mcf_submitted_at IS NULL OR o.mcf_submitted_at>=?)
+         UNION ALL
+         SELECT o.amazon_sku, 1 FROM checkout_orders o
+         WHERE o.amazon_sku IS NOT NULL AND o.paid_at IS NOT NULL AND o.fulfillment NOT IN ('cancelled','refunded')
+           AND (o.mcf_submitted_at IS NULL OR o.mcf_submitted_at>=?)
+           AND NOT EXISTS (SELECT 1 FROM order_items i WHERE i.reference=o.reference)
+       ) GROUP BY amazon_sku`,
+      snapshot.synced_at, snapshot.synced_at,
     )).map((order) => [order.amazon_sku, order.quantity]));
     for (const product of products) {
       for (const variant of product.variants) {

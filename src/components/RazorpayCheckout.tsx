@@ -73,7 +73,16 @@ type Order = Pick<CheckoutOptions, "order_id" | "amount" | "currency"> & {
   reference?: string;
 };
 type Verification = { success: boolean; pending?: boolean; reference?: string; track?: string };
-type Product = { productId: string; productName: string; size: string; color: string; price?: number; sku?: string; pack?: number; amazon?: boolean };
+export type CheckoutLine = { productId: string; sku?: string; size: string; color: string; quantity: number; name: string; pack?: number };
+type Product = {
+  productId: string; productName: string; size: string; color: string; price?: number; sku?: string; pack?: number; amazon?: boolean;
+  /** A cart: when given, these lines are bought together and the single-product fields above are ignored. */
+  items?: CheckoutLine[];
+  /** Show the shipping form straight away instead of a "Buy now" button (used on the cart page). */
+  inline?: boolean;
+  /** Called once the payment is confirmed, just before the order page opens. */
+  onPaid?: () => void;
+};
 const keyId = import.meta.env.VITE_RAZORPAY_KEY_ID;
 const testMode = typeof keyId === "string" && keyId.startsWith("rzp_test_");
 const liveMode = typeof keyId === "string" && keyId.startsWith("rzp_live_");
@@ -99,11 +108,15 @@ type Saved = {
 };
 type Applied = { code: string; discount: number; total: number };
 
-export default function RazorpayCheckout({ productId, productName, size, color, price, sku, pack, amazon }: Product) {
+export default function RazorpayCheckout({ productId, productName, size, color, price, sku, pack, amazon, items, inline = false, onPaid }: Product) {
+  const lines: CheckoutLine[] = items ?? [{ productId, sku, size, color, quantity: 1, name: productName, pack }];
+  const orderItems = lines.map(({ productId, sku, size, color, quantity }) => ({ productId, sku, size, color, quantity }));
+  const linesKey = JSON.stringify(orderItems);
+  const multiple = lines.length > 1 || lines[0].quantity > 1;
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
   const [liveEnabled, setLiveEnabled] = useState(false);
-  const [showShipping, setShowShipping] = useState(false);
+  const [showShipping, setShowShipping] = useState(inline);
   const [finished, setFinished] = useState(false);
   const [account, setAccount] = useState<{ name: string; email: string; phone: string } | null>(null);
   const [saved, setSaved] = useState<Saved[]>([]);
@@ -114,11 +127,11 @@ export default function RazorpayCheckout({ productId, productName, size, color, 
   const form = useRef<HTMLFormElement>(null);
   const navigate = useNavigate();
 
-  // A different size or colour changes the price, so any applied code is re-checked.
+  // A different size, colour or quantity changes the price, so any applied code is re-checked.
   useEffect(() => {
     setApplied(null);
     setCouponNote("");
-  }, [productId, size, color, sku]);
+  }, [linesKey]);
 
   // Signed-in shoppers get their saved details filled in.
   useEffect(() => {
@@ -160,7 +173,7 @@ export default function RazorpayCheckout({ productId, productName, size, color, 
       const { body: order, token } = await post<Order>(
         "/api/create-order",
         shipping
-          ? { productId, sku, size, color, shipping, coupon: applied?.code }
+          ? { items: orderItems, shipping, coupon: applied?.code }
           : { amount: 100, currency: "INR", receipt: `test_${crypto.randomUUID().replace(/-/g, "")}` },
       );
       if (!token || !order.order_id)
@@ -176,7 +189,9 @@ export default function RazorpayCheckout({ productId, productName, size, color, 
         amount: order.amount,
         currency: order.currency,
         name: "Econest Living",
-        description: shipping ? `${productName} · ${size} · ${color}${pack ? ` · Pack of ${pack}` : ""}` : "Test payment",
+        description: !shipping ? "Test payment"
+          : multiple ? `${lines.reduce((n, line) => n + line.quantity, 0)} items from Econest Living`
+          : `${productName} · ${size} · ${color}${pack ? ` · Pack of ${pack}` : ""}`,
         prefill: shipping ? {
           name: String(shipping.name), email: String(shipping.email), contact: String(shipping.phone),
         } : undefined,
@@ -193,6 +208,7 @@ export default function RazorpayCheckout({ productId, productName, size, color, 
             }
             if (result.body.success && shipping && order.reference) {
               // Straight to the order confirmation page. The signed token lets guests open it without an account.
+              onPaid?.();
               navigate(`/order/${order.reference}${result.body.track ? `?t=${result.body.track}` : ""}`, {
                 state: { justPlaced: true, email: String(shipping.email) },
               });
@@ -241,7 +257,7 @@ export default function RazorpayCheckout({ productId, productName, size, color, 
       const email = (form.current?.elements.namedItem("email") as HTMLInputElement | null)?.value ?? "";
       const { body } = await post<{ code: string | null; discount: number; total: number }>(
         "/api/coupon-check",
-        { code, productId, sku, size, color, email },
+        { code, items: orderItems, email },
       );
       if (!body.code) throw new Error("That code isn’t valid or has expired.");
       setApplied({ code: body.code, discount: body.discount, total: body.total });
@@ -287,13 +303,15 @@ export default function RazorpayCheckout({ productId, productName, size, color, 
       )}
       {!testMode && showShipping && !finished && (
         <form className="checkout-form" onSubmit={submitShipping} ref={form} {...postalAutofill(autofillNames)}>
-          <div className="checkout-heading">
-            <div>
-              <strong>{productName}</strong>
-              <span>{size} · {color}{pack ? ` · Pack of ${pack}` : ""}</span>
+          {!inline && (
+            <div className="checkout-heading">
+              <div>
+                <strong>{lines.length > 1 ? `${lines.length} items` : productName}</strong>
+                <span>{lines.length > 1 ? "Your cart" : `${size} · ${color}${pack ? ` · Pack of ${pack}` : ""}${lines[0].quantity > 1 ? ` · Qty ${lines[0].quantity}` : ""}`}</span>
+              </div>
+              <button className="text-link" type="button" disabled={busy} onClick={() => setShowShipping(false)}>Close</button>
             </div>
-            <button className="text-link" type="button" disabled={busy} onClick={() => setShowShipping(false)}>Close</button>
-          </div>
+          )}
           <fieldset disabled={busy}>
             <legend>Shipping details</legend>
             {saved.length > 1 && (

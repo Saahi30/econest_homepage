@@ -64,31 +64,63 @@ export async function applyCoupon(db, { code, subtotal, email, userId, now = Dat
   return { coupon, discount };
 }
 
-/** Looks up the buyable SKU and prices it, with an optional coupon. Returns null if it can't be bought. */
-export async function quote(db, { productId, sku, size, color, code, email, userId }) {
-  if (![productId, size, color].every((value) => typeof value === "string")) return null;
-  const amazon = await amazonStorefront(db);
-  const product = amazon?.products.find((item) => item.id === productId);
-  let variant;
-  if (product) {
-    const selected = product.variants.find((item) => item.sku === sku && item.size === size && item.color === color);
-    if (!selected?.priceCents || !amazon.fresh) return null;
-    variant = {
-      sku: selected.sku, amazonSku: selected.sku, price_cents: selected.priceCents, stock: selected.inFba,
-      listingName: product.name, listingImage: selected.images[0]?.url ?? null, pack: selected.pack,
-    };
-  } else {
-    variant = await db.get(
-      `SELECT v.sku, v.price_cents, v.stock FROM variants v JOIN products p ON p.id = v.product_id
-       WHERE v.product_id=? AND v.size=? AND v.color=? AND v.active=1 AND p.active=1`,
-      productId, size, color,
-    );
+export const maxCartLines = 10;
+export const maxLineQuantity = 10;
+
+/** Turns whatever the browser sent into clean, merged cart lines, or null if it is malformed. */
+export function readCartItems(data) {
+  const raw = Array.isArray(data.items) ? data.items : [data];
+  if (raw.length < 1 || raw.length > maxCartLines) return null;
+  const merged = new Map();
+  for (const entry of raw) {
+    const { productId, sku, size, color } = entry ?? {};
+    const quantity = entry?.quantity === undefined ? 1 : entry.quantity;
+    if (![productId, size, color].every((value) => typeof value === "string" && value && value.length <= 300)) return null;
+    if (sku !== undefined && sku !== null && (typeof sku !== "string" || sku.length > 100)) return null;
+    if (!Number.isInteger(quantity) || quantity < 1 || quantity > maxLineQuantity) return null;
+    const key = JSON.stringify([productId, sku ?? null, size, color]);
+    const line = merged.get(key);
+    if (line) line.quantity += quantity;
+    else merged.set(key, { productId, sku: sku ?? undefined, size, color, quantity });
   }
-  if (!variant) return null;
-  const subtotal = variant.price_cents;
-  if (!normalizeCode(code)) return { variant, subtotal, discount: 0, total: subtotal, coupon: null };
+  const lines = [...merged.values()];
+  if (lines.some((line) => line.quantity > maxLineQuantity)) return null;
+  return lines;
+}
+
+/**
+ * Prices a cart of one or more lines, with an optional coupon applied to the cart subtotal.
+ * Returns null if any line can't be bought. Used by the checkout preview and by order creation,
+ * so the total a shopper sees is the one the server charges.
+ */
+export async function quoteCart(db, { items, code, email, userId }) {
+  if (!Array.isArray(items) || items.length === 0) return null;
+  const amazon = await amazonStorefront(db);
+  const lines = [];
+  for (const { productId, sku, size, color, quantity } of items) {
+    const product = amazon?.products.find((item) => item.id === productId);
+    let variant;
+    if (product) {
+      const selected = product.variants.find((item) => item.sku === sku && item.size === size && item.color === color);
+      if (!selected?.priceCents || !amazon.fresh) return null;
+      variant = {
+        sku: selected.sku, amazonSku: selected.sku, price_cents: selected.priceCents, stock: selected.inFba,
+        listingName: product.name, listingImage: selected.images[0]?.url ?? null, pack: selected.pack,
+      };
+    } else {
+      variant = await db.get(
+        `SELECT v.sku, v.price_cents, v.stock FROM variants v JOIN products p ON p.id = v.product_id
+         WHERE v.product_id=? AND v.size=? AND v.color=? AND v.active=1 AND p.active=1`,
+        productId, size, color,
+      );
+    }
+    if (!variant) return null;
+    lines.push({ productId, size, color, quantity, variant });
+  }
+  const subtotal = lines.reduce((sum, line) => sum + line.variant.price_cents * line.quantity, 0);
+  if (!normalizeCode(code)) return { lines, subtotal, discount: 0, total: subtotal, coupon: null };
   const { coupon, discount } = await applyCoupon(db, { code, subtotal, email, userId });
-  return { variant, subtotal, discount, total: subtotal - discount, coupon };
+  return { lines, subtotal, discount, total: subtotal - discount, coupon };
 }
 
 /** Coupons marked public and currently usable, shown in a signed-in customer's account. */

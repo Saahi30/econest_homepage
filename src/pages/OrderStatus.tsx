@@ -12,6 +12,7 @@ type OrderView = {
   steps: Step[];
   tracking: { number: string; carrier: string; url: string } | null;
   item: { name: string; size: string; color: string; image: string | null };
+  items: { name: string; size: string; color: string; quantity: number; unitPrice: number; image: string | null }[];
   totals: { currency: string; subtotal: number; discount: number; coupon: string | null; total: number };
   shipping: { name: string; address: string; city: string; region: string; postalCode: string; country: string };
   email: string;
@@ -197,14 +198,16 @@ export default function OrderStatus() {
 
           <div className="order-grid">
             <section>
-              <h2>Your item</h2>
-              <div className="order-item">
-                {order.item.image && <img src={order.item.image} alt="" width={84} height={84} />}
-                <div>
-                  <strong>{order.item.name}</strong>
-                  <p>{order.item.size} · {order.item.color} · Qty 1</p>
+              <h2>{order.items.length > 1 || order.items[0].quantity > 1 ? "Your items" : "Your item"}</h2>
+              {order.items.map((item, index) => (
+                <div className="order-item" key={index}>
+                  {item.image && <img src={item.image} alt="" width={84} height={84} />}
+                  <div>
+                    <strong>{item.name}</strong>
+                    <p>{item.size} · {item.color} · Qty {item.quantity}</p>
+                  </div>
                 </div>
-              </div>
+              ))}
               <dl className="order-totals">
                 <div><dt>Subtotal</dt><dd>{money(order.totals.subtotal, order.totals.currency)}</dd></div>
                 {order.totals.discount > 0 && (

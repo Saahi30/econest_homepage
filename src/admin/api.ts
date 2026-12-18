@@ -82,6 +82,7 @@ export type AdminOrder = {
   tracking: string; admin_note: string; user_id: number | null; sku: string | null; product_name: string | null;
   account_email: string | null; coupon_code: string | null; discount_cents: number; paid: boolean; paymentState: string; shipping: OrderShipping;
   mcf_status: string; mcf_mode: string; mcf_error: string; mcf_submitted_at: number | null;
+  items: { line: number; name: string | null; size: string; color: string; quantity: number; sku: string | null }[];
 };
 export const mcfLabels: Record<string, string> = {
   pending: "Queued for Amazon", submitted: "With Amazon", shipped: "Shipped by Amazon", failed: "Amazon failed", cancelled: "Amazon cancelled",

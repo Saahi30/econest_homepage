@@ -5,7 +5,7 @@ import { handlePayment, isPaymentRoute } from "./payment-api.mjs";
 import { field, reject, readJson as read } from "./http.mjs";
 import { handleAdmin, handleCatalog, serveMedia } from "./admin-api.mjs";
 import { optionalPhone, postcodes } from "./shipping.mjs";
-import { personalCoupons, publicCoupons, quote } from "./coupons.mjs";
+import { personalCoupons, publicCoupons, quoteCart, readCartItems } from "./coupons.mjs";
 import { issueWelcomeOffer } from "./welcome.mjs";
 import { postalLookup } from "./postal.mjs";
 import { handleOrderStatus } from "./orders.mjs";
@@ -204,8 +204,10 @@ export async function handleAccount(req, db, { secure, throttle, payment, media 
         user = undefined;
       } else if (route === "/api/coupon-check") {
         if (!(await throttle("coupon"))) reject(429, "Too many attempts. Please try again shortly.");
-        const priced = await quote(db, {
-          productId: data.productId, sku: data.sku, size: data.size, color: data.color, code: data.code,
+        const items = readCartItems(data);
+        if (!items) reject(400, "This product option is unavailable for purchase.");
+        const priced = await quoteCart(db, {
+          items, code: data.code,
           email: typeof data.email === "string" ? data.email.trim() : "", userId: user?.id,
         });
         if (!priced) reject(400, "This product option is unavailable for purchase.");
@@ -300,7 +302,15 @@ export async function handleAccount(req, db, { secure, throttle, payment, media 
                  WHEN o.placed_at <= ? THEN 'Payment unconfirmed'
                  ELSE 'Awaiting payment' END,
                strftime('%Y-%m-%dT%H:%M:%fZ', o.placed_at / 1000.0, 'unixepoch'),
-               COALESCE(o.listing_name,(SELECT name FROM products p WHERE p.id=o.product_id)), o.size, o.color, o.amount,
+               COALESCE(o.listing_name,(SELECT name FROM products p WHERE p.id=o.product_id))
+                 || CASE
+                      WHEN (SELECT COUNT(*) FROM order_items i WHERE i.reference=o.reference) > 1
+                        THEN ' + ' || ((SELECT COUNT(*) FROM order_items i WHERE i.reference=o.reference) - 1) || ' more'
+                      WHEN (SELECT COALESCE(SUM(quantity),1) FROM order_items i WHERE i.reference=o.reference) > 1
+                        THEN ' × ' || (SELECT SUM(quantity) FROM order_items i WHERE i.reference=o.reference)
+                      ELSE '' END,
+               CASE WHEN (SELECT COUNT(*) FROM order_items i WHERE i.reference=o.reference) > 1 THEN NULL ELSE o.size END,
+               CASE WHEN (SELECT COUNT(*) FROM order_items i WHERE i.reference=o.reference) > 1 THEN NULL ELSE o.color END, o.amount,
                o.discount_cents, o.coupon_code, o.tracking
              FROM checkout_orders o WHERE o.user_id=? ORDER BY placed_at DESC`,
             user.id,

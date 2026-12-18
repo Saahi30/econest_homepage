@@ -120,7 +120,7 @@ export async function spApiCall(cfg, method, path, body) {
   });
 }
 
-function fulfillmentBody(cfg, order, sku) {
+function fulfillmentBody(cfg, order, items) {
   let shipping = {};
   try {
     shipping = JSON.parse(order.shipping_address);
@@ -143,8 +143,9 @@ function fulfillmentBody(cfg, order, sku) {
       countryCode: shipping.country,
       phone: shipping.phone,
     },
-    // Direct checkout sells one unit per order.
-    items: [{ sellerSku: sku, sellerFulfillmentOrderItemId: `${order.reference}-1`, quantity: 1 }],
+    items: items.map(({ sku, line, quantity }) => ({
+      sellerSku: sku, sellerFulfillmentOrderItemId: `${order.reference}-${line}`, quantity,
+    })),
   };
 }
 
@@ -153,6 +154,19 @@ const orderSql = `SELECT o.reference,o.paid_at,o.placed_at,o.shipping_address,o.
            (SELECT COALESCE(NULLIF(v.amazon_sku,''), v.sku) FROM variants v
              WHERE v.product_id=o.product_id AND v.size=o.size AND v.color=o.color)) AS seller_sku
   FROM checkout_orders o WHERE o.reference=?`;
+
+// Every line of the order, with the SKU Amazon knows it by. Orders placed before carts existed have no rows here.
+const itemsSql = `SELECT i.line, i.quantity,
+  COALESCE(i.amazon_sku, NULLIF((SELECT v.amazon_sku FROM variants v WHERE v.sku=i.sku),''), i.sku,
+           (SELECT COALESCE(NULLIF(v.amazon_sku,''), v.sku) FROM variants v
+             WHERE v.product_id=i.product_id AND v.size=i.size AND v.color=i.color)) AS sku
+  FROM order_items i WHERE i.reference=? ORDER BY i.line`;
+
+export async function fulfillmentItems(db, order) {
+  const rows = await db.all(itemsSql, order.reference);
+  if (rows.length) return rows;
+  return order.seller_sku ? [{ line: 1, quantity: 1, sku: order.seller_sku }] : [];
+}
 
 async function markSubmitted(db, cfg, reference) {
   await db.run(
@@ -179,10 +193,12 @@ async function submitOrder(db, cfg, reference) {
   if (!claim.changes) return;
   const order = await db.get(orderSql, reference);
   if (!order) return;
-  if (!order.seller_sku) return markFailed(db, reference, "This order has no SKU to send to Amazon.");
+  const items = await fulfillmentItems(db, order);
+  if (!items.length || items.some((item) => !item.sku))
+    return markFailed(db, reference, "This order has an item with no SKU to send to Amazon.");
 
   try {
-    await spApiCall(cfg, "POST", orders, fulfillmentBody(cfg, order, order.seller_sku));
+    await spApiCall(cfg, "POST", orders, fulfillmentBody(cfg, order, items));
     await markSubmitted(db, cfg, reference);
   } catch (error) {
     if (!(error instanceof McfError)) throw error;

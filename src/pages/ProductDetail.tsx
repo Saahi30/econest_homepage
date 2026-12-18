@@ -7,6 +7,8 @@ import {
 import RazorpayCheckout from "@/components/RazorpayCheckout";
 import SEO from "@/components/SEO";
 import Icon from "@/components/Icon";
+import { useCart } from "@/cart/CartContext";
+import { useLiveCheckout } from "@/cart/useLiveCheckout";
 
 const rank = (variant: Variant) => Number(Boolean(variant.inStock && variant.priceCents));
 
@@ -21,6 +23,8 @@ function Product({ product, colorWays }: { product: CatalogProduct; colorWays: C
   const [params, setParams] = useSearchParams();
   const [picked, setPicked] = useState<string>();
   const [fallbackChoice, setFallbackChoice] = useState<Variant>();
+  const cart = useCart();
+  const [cartNote, setCartNote] = useState<{ sku: string; full: boolean }>();
   const options = product.variants;
   const shade = params.get("shade");
   const variant = options.find((item) => item.sku && item.sku === params.get("variant"))
@@ -57,6 +61,17 @@ function Product({ product, colorWays }: { product: CatalogProduct; colorWays: C
   const notifyLink = `mailto:Econestexport@gmail.com?subject=${encodeURIComponent(
     `Notify me when back in stock: ${product.name} (${[variant.size, variant.color].filter(Boolean).join(", ")})`,
   )}`;
+
+  const liveCheckout = useLiveCheckout(amazon);
+  const canAdd = liveCheckout && status === "in-stock" && price !== undefined && Boolean(variant.sku);
+  function addToCart() {
+    if (!variant.sku) return;
+    const added = cart.add({
+      productId: product.id, sku: variant.sku, size: variant.size, color: variant.color, pack: variant.pack,
+      name: product.name, image: variant.images?.[0]?.url ?? product.image,
+    });
+    setCartNote({ sku: variant.sku, full: !added });
+  }
 
   function select(next: Variant | undefined) {
     if (!next) return;
@@ -169,6 +184,16 @@ function Product({ product, colorWays }: { product: CatalogProduct; colorWays: C
           <div className="detail-actions">
             <RazorpayCheckout productId={product.id} productName={product.name}
               sku={variant.sku} size={variant.size} color={variant.color} pack={variant.pack} price={price} amazon={amazon} />
+            {canAdd && (
+              <button type="button" className="outline add-to-cart" onClick={addToCart}>Add to cart</button>
+            )}
+            {cartNote && cartNote.sku === variant.sku && (
+              <p className="cart-note" role="status">
+                {cartNote.full
+                  ? "Your cart is full. Check out or remove an item to add another."
+                  : <>Added to your cart. <Link to="/cart">View cart</Link></>}
+              </p>
+            )}
             {status === "sold-out" && (
               <a className="notify-buy" href={notifyLink}>
                 Email me when it's back <Icon name="arrow" size={18} />

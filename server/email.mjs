@@ -116,7 +116,6 @@ function render(kind, order, env) {
   const site = siteUrl(env);
   const s = order.shipping;
   const subtotal = order.amount + (order.discount_cents ?? 0);
-  const image = order.image ? (order.image.startsWith("/") ? site + order.image : order.image) : "";
   const place = [s.city, s.region, s.postalCode].filter(Boolean).join(", ");
 
   const row = (label, value, strong) =>
@@ -141,14 +140,18 @@ function render(kind, order, env) {
         <div style="font:500 16px ${sans};color:${ink};margin-top:4px;word-break:break-all;">${esc(c.tracking.number)}</div>
       </td></tr></table>`
     : "";
-  const item = `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin-top:28px;border-top:1px solid ${rule};"><tr>
-      ${image ? `<td width="88" style="padding:18px 16px 18px 0;vertical-align:top;"><img src="${esc(image)}" width="72" height="72" alt="" style="display:block;width:72px;height:72px;object-fit:cover;border:0;background:${paper};"></td>` : ""}
+  const picture = (value) => (value ? (value.startsWith("/") ? site + value : value) : "");
+  const item = order.items.map((line, index) => {
+    const photo = picture(line.image);
+    return `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="${index === 0 ? `margin-top:28px;` : ""}border-top:1px solid ${rule};"><tr>
+      ${photo ? `<td width="88" style="padding:18px 16px 18px 0;vertical-align:top;"><img src="${esc(photo)}" width="72" height="72" alt="" style="display:block;width:72px;height:72px;object-fit:cover;border:0;background:${paper};"></td>` : ""}
       <td style="padding:18px 0;vertical-align:top;">
-        <div style="font:600 15px ${sans};color:${ink};">${esc(order.product_name ?? order.product_id)}</div>
-        <div style="font:400 13px ${sans};color:${muted};margin-top:3px;">${esc(order.size)} · ${esc(order.color)} · Qty 1</div>
+        <div style="font:600 15px ${sans};color:${ink};">${esc(line.name ?? line.product_id)}</div>
+        <div style="font:400 13px ${sans};color:${muted};margin-top:3px;">${esc(line.size)} · ${esc(line.color)} · Qty ${line.quantity}</div>
       </td>
-      <td align="right" style="padding:18px 0;vertical-align:top;font:500 15px ${sans};color:${ink};">${money(subtotal, order.currency)}</td>
+      <td align="right" style="padding:18px 0;vertical-align:top;font:500 15px ${sans};color:${ink};">${money(line.unit_price_cents * line.quantity, order.currency)}</td>
     </tr></table>`;
+  }).join("");
   const totals = `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border-top:1px solid ${rule};padding-top:8px;">
       ${row("Subtotal", money(subtotal, order.currency))}
       ${order.discount_cents > 0 ? row(`Discount${order.coupon_code ? ` (${esc(order.coupon_code)})` : ""}`, `−${money(order.discount_cents, order.currency)}`) : ""}
@@ -179,7 +182,7 @@ function render(kind, order, env) {
     ...(c.tracking ? [`Tracking${c.tracking.carrier ? ` (${c.tracking.carrier})` : ""}: ${c.tracking.number}`] : []),
     ...(c.button ? [`${c.button[0]}: ${c.button[1]}`] : []),
     "", `Order ${order.reference}`,
-    `${order.product_name ?? order.product_id} · ${order.size} · ${order.color} · Qty 1 · ${money(subtotal, order.currency)}`,
+    ...order.items.map((line) => `${line.name ?? line.product_id} · ${line.size} · ${line.color} · Qty ${line.quantity} · ${money(line.unit_price_cents * line.quantity, order.currency)}`),
     ...(order.discount_cents > 0 ? [`Discount: -${money(order.discount_cents, order.currency)}`] : []),
     "Shipping: Free", `Total: ${money(order.amount, order.currency)}`,
     "", "Shipping to:", s.name, s.address, place, s.country, "", c.help,

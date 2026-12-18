@@ -10,6 +10,8 @@ import ProductDetail from "@/pages/ProductDetail";
 import Account from "@/pages/Account";
 import OrderStatus from "@/pages/OrderStatus";
 import Contact from "@/pages/Contact";
+import Cart from "@/pages/Cart";
+import { CartProvider } from "@/cart/CartContext";
 import AdminApp from "@/admin/AdminApp";
 
 function ScrollToTop() {
@@ -28,6 +30,7 @@ function ScrollToTop() {
 
 function Storefront() {
   return (
+    <CartProvider>
     <div className="storefront min-h-screen flex flex-col">
       <a className="skip-link" href="#storefront-content">Skip to content</a>
       <Header />
@@ -41,6 +44,7 @@ function Storefront() {
           <Route path="/craftsmanship" element={<Craftsmanship />} />
           <Route path="/collections" element={<Collections />} />
           <Route path="/product/:id" element={<ProductDetail />} />
+          <Route path="/cart" element={<Cart />} />
           <Route path="/contact" element={<Contact />} />
           <Route path="*" element={
             <section className="store shop-section collection-page">
@@ -52,6 +56,7 @@ function Storefront() {
       </main>
       <Footer />
     </div>
+    </CartProvider>
   );
 }
 

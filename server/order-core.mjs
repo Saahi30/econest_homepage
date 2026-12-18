@@ -76,6 +76,21 @@ export async function loadOrder(db, reference) {
     reference,
   );
   if (!order) return null;
+  const lines = await db.all(
+    `SELECT i.line,i.product_id,i.size,i.color,i.quantity,i.unit_price_cents,
+       COALESCE(i.listing_name,(SELECT name FROM products p WHERE p.id=i.product_id)) AS name,
+       COALESCE(i.listing_image,
+         (SELECT url FROM product_images m WHERE m.product_id=i.product_id AND m.color=i.color ORDER BY m.sort_order,m.id LIMIT 1),
+         (SELECT url FROM product_images m WHERE m.product_id=i.product_id ORDER BY m.sort_order,m.id LIMIT 1)
+       ) AS image
+     FROM order_items i WHERE i.reference=? ORDER BY i.line`,
+    reference,
+  );
+  // Orders from before carts existed have no rows: they were always one unit of the product on the order itself.
+  order.items = lines.length ? lines : [{
+    line: 1, product_id: order.product_id, size: order.size, color: order.color, quantity: 1,
+    unit_price_cents: order.amount + (order.discount_cents ?? 0), name: order.product_name ?? order.product_id, image: order.image,
+  }];
   try {
     order.shipping = JSON.parse(order.shipping_address);
   } catch {

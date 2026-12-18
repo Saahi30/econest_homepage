@@ -88,6 +88,9 @@ async function orderView(db, env, order) {
     steps,
     tracking,
     item: { name: order.product_name ?? order.product_id, size: order.size, color: order.color, image: order.image },
+    items: order.items.map((i) => ({
+      name: i.name ?? i.product_id, size: i.size, color: i.color, quantity: i.quantity, unitPrice: i.unit_price_cents, image: i.image,
+    })),
     totals: {
       currency: order.currency,
       subtotal: order.amount + (order.discount_cents ?? 0),

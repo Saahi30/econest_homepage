@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Link, NavLink, useLocation } from "react-router-dom";
 import Icon from "./Icon";
+import { useCart } from "@/cart/CartContext";
 
 export function Wordmark() {
   return (
@@ -13,6 +14,7 @@ export function Wordmark() {
   );
 }
 export default function Header() {
+  const { count } = useCart();
   const [open, setOpen] = useState(false);
   const location = useLocation();
   const mast = useRef<HTMLElement>(null);
@@ -74,8 +76,9 @@ export default function Header() {
           <Link to="/account" aria-label="My account">
             <Icon name="person" />
           </Link>
-          <Link to="/collections" aria-label="Shop the collection">
+          <Link to="/cart" className="cart-link" aria-label={count ? `Cart, ${count} ${count === 1 ? "item" : "items"}` : "Cart"}>
             <Icon name="bag" />
+            {count > 0 && <span className="cart-count" aria-hidden="true">{count}</span>}
           </Link>
         </div>
         <nav className="mobile-nav" id="mobile-navigation" aria-label="Main navigation" hidden={!open}>
