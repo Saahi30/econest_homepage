@@ -9,8 +9,8 @@
   "vars": {
     "VITE_RAZORPAY_KEY_ID": "rzp_live_UCfZ35Gw0lcBjE",
     "RAZORPAY_LIVE_CHECKOUT": "true",
-    // Amazon MCF. Stays in sandbox until this is changed to "false".
-    "SP_API_SANDBOX": "true",
+    // Amazon MCF. "false" = real orders go to Amazon; "true" = sandbox only.
+    "SP_API_SANDBOX": "false",
     "SP_API_MARKETPLACE_ID": "ATVPDKIKX0DER",
     // Order emails (Resend). RESEND_API_KEY is a secret: `wrangler secret put RESEND_API_KEY`.
     "SITE_URL": "https://econestliving.in",
