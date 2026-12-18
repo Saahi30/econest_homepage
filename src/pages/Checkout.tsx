@@ -70,7 +70,7 @@ export default function Checkout() {
         <p role="alert">
           {unavailable.length === 1 ? "An item in your order is" : "Some items in your order are"} no longer available.
         </p>
-        <Link className="solid" to={back.to}>{back.label}</Link>
+        <Link className="text-link checkout-back" to={back.to}>{back.label}</Link>
       </div>
     );
   } else if (!liveCheckout) {

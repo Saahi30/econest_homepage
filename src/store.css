@@ -1178,16 +1178,6 @@
   background: #fff;
 }
 
-.checkout-form .coupon-row {
-  display: flex;
-  gap: 10px;
-  align-items: flex-end;
-  margin-top: 14px;
-}
-.checkout-form .coupon-row label {
-  flex: 1;
-}
-
 /* ---------- Order confirmation and tracking ---------- */
 .order-page {
   color: var(--ink);
@@ -1570,28 +1560,12 @@
 }
 .detail-actions { display: grid; gap: 9px; margin-top: 20px; }
 .detail-actions:empty { display: none; }
-.detail-actions .direct-checkout > .solid,
-.detail-actions .checkout-form > .solid { width: 100%; min-height: 50px; }
-.notify-buy {
-  min-height: 50px;
-  display: flex;
-  justify-content: center;
-  align-items: center;
-  gap: 13px;
-  border: 1px solid var(--brown);
-  border-radius: var(--edge-control);
-  background: var(--brown);
-  color: #fff;
-  font-size: 14px;
-  font-weight: 700;
-}
-.notify-buy:hover { background: #483323; }
 .direct-checkout p:empty { display: none; }
 .checkout-form { padding: 18px; border: 1px solid var(--rule); border-radius: var(--edge-card); background: var(--surface); }
 .checkout-form fieldset { max-width: none; margin: 16px 0; }
 .checkout-heading { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
 .checkout-heading span { display: block; color: var(--muted); margin-top: 4px; font-size: 13px; }
-.checkout-form .coupon-row { margin-bottom: 13px; }
+.checkout-form .coupon-row { margin-block: 14px 13px; }
 .listing-details {
   margin-top: 25px;
   padding-top: 19px;
@@ -1634,7 +1608,6 @@
   line-height: 18px;
   text-align: center;
 }
-.add-to-cart { width: 100%; justify-content: center; min-height: 50px; }
 .cart-note { font-size: 14px; color: #36533a; margin: 0; }
 .cart-note a { text-decoration: underline; text-underline-offset: 3px; font-weight: 600; }
 .cart-page h1 { margin-bottom: 24px; }
@@ -1660,10 +1633,6 @@
 .cart-line-info { grid-area: info; display: grid; gap: 3px; min-width: 0; font-size: 14px; }
 .cart-line-info span { color: var(--muted); }
 .cart-line-info strong { font-weight: 600; font-size: 15px; }
-.cart-qty { grid-area: qty; display: inline-flex; align-items: center; border: 1px solid var(--rule); border-radius: var(--edge-control); background: var(--surface); }
-.cart-qty button { width: 40px; height: 40px; font-size: 18px; cursor: pointer; background: none; border: 0; }
-.cart-qty button:disabled { opacity: .35; cursor: default; }
-.cart-qty output { min-width: 28px; text-align: center; font-weight: 600; }
 .cart-line-total { grid-area: total; min-width: 72px; text-align: right; font-weight: 600; }
 .cart-remove { grid-area: remove; justify-self: end; font-size: 13px; }
 .cart-line.is-unavailable .cart-line-photo { opacity: .5; }
@@ -1686,12 +1655,9 @@
 
 /* ---------- Product buy buttons ---------- */
 .buy-buttons { display: grid; gap: 10px; }
-.buy-buttons .add-to-cart, .buy-buttons .buy-now { width: 100%; min-height: 52px; justify-content: center; display: inline-flex; align-items: center; }
-.cart-checkout { display: flex; justify-content: center; align-items: center; min-height: 52px; }
 
 /* ---------- Checkout page ---------- */
 .checkout-page h1 { margin: 8px 0 28px; }
-.checkout-back { font-size: 14px; }
 .checkout-page-form {
   display: grid;
   grid-template-columns: minmax(0, 1.35fr) minmax(320px, 1fr);
@@ -1724,8 +1690,7 @@
 .checkout-grid .field-region { grid-column: span 2; }
 .checkout-grid input,
 .checkout-grid select,
-.checkout-section .field-saved select,
-.checkout-aside .coupon-row input {
+.checkout-section .field-saved select {
   min-height: 48px;
   width: 100%;
   border: 1px solid var(--rule);
@@ -1760,11 +1725,7 @@
 .checkout-item-text strong { font-weight: 600; }
 .checkout-item-text small { color: var(--muted); font-size: 13px; }
 .checkout-item-price { font-weight: 600; font-size: 14px; }
-.checkout-aside .coupon-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 10px; align-items: end; }
-.checkout-aside .coupon-row label { display: grid; gap: 6px; font-size: 13px; font-weight: 600; }
-.checkout-aside .coupon-row .outline { min-height: 48px; }
 .checkout-aside .order-totals { margin: 0; }
-.checkout-pay { width: 100%; min-height: 54px; font-size: 16px; }
 .checkout-trust { margin: -4px 0 0; text-align: center; color: var(--muted); font-size: 12px; }
 .checkout-alert { margin: 0; font-size: 14px; color: #8a3b2e; }
 @media (max-width: 900px) {
@@ -1781,3 +1742,202 @@
 
 .buy-quantity { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 4px 0 6px; }
 .buy-quantity > span { font-size: 13px; font-weight: 600; }
+
+/* ---------- Commerce actions ---------- */
+:is(.buy-buttons > .add-to-cart, .cart-summary > .cart-checkout, .checkout-aside > .checkout-pay, .direct-checkout .checkout-pay),
+:is(.buy-buttons > .buy-now, .detail-actions > .notify-buy, .direct-checkout > .solid, :where(.checkout-aside, .checkout-form) .coupon-row > .outline) {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  width: 100%;
+  min-height: 52px;
+  padding: 10px 12px;
+  border: 1px solid;
+  border-radius: var(--edge-control);
+  font: 700 14px/1.35 var(--font-body);
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+  text-decoration: none;
+  transition: background-color 160ms, border-color 160ms, color 160ms;
+}
+
+:is(.buy-buttons > .add-to-cart, .cart-summary > .cart-checkout, .checkout-aside > .checkout-pay, .direct-checkout .checkout-pay) {
+  background: var(--color-navy);
+  border-color: var(--color-navy);
+  color: var(--color-cream);
+  font-size: 15px;
+  white-space: nowrap;
+
+  &:hover:not(:disabled) {
+    background: var(--ink);
+    border-color: var(--ink);
+  }
+}
+
+:is(.buy-buttons > .buy-now, .detail-actions > .notify-buy, .direct-checkout > .solid, :where(.checkout-aside, .checkout-form) .coupon-row > .outline) {
+  background: var(--surface);
+  border-color: var(--muted);
+  color: var(--ink);
+
+  &:hover:not(:disabled) {
+    background: var(--linen);
+    border-color: var(--ink);
+  }
+}
+
+.detail-actions > .notify-buy {
+  gap: 10px;
+  background: var(--linen);
+
+  &:hover { background: var(--rule); }
+}
+
+:is(.checkout-aside, .checkout-form) .coupon-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 10px;
+  align-items: end;
+
+  & label {
+    display: grid;
+    gap: 6px;
+    font-size: 13px;
+    font-weight: 600;
+  }
+
+  & input {
+    width: 100%;
+    min-height: 52px;
+    padding: 10px 12px;
+    border: 1px solid var(--muted);
+    border-radius: var(--edge-control);
+    background: var(--surface);
+    font-size: 16px;
+    font-weight: 400;
+  }
+
+  & > .outline {
+    width: auto;
+    padding-inline: 16px;
+  }
+}
+
+:is(.checkout-aside > .checkout-pay, .direct-checkout .checkout-pay, .direct-checkout > .solid, :where(.checkout-aside, .checkout-form) .coupon-row > .outline):disabled {
+  background: var(--linen);
+  border-color: var(--muted);
+  border-style: dashed;
+  color: var(--muted);
+  cursor: not-allowed;
+}
+
+:is(.checkout-aside > .checkout-pay, .direct-checkout .checkout-pay, .direct-checkout > .solid)[data-busy="true"] {
+  background: var(--linen);
+  border-color: var(--ink);
+  border-style: solid;
+  color: var(--ink);
+  cursor: progress;
+  white-space: normal;
+
+  &::before {
+    content: "";
+    flex: 0 0 14px;
+    height: 14px;
+    border: 2px solid currentColor;
+    border-inline-end-color: transparent;
+    border-radius: 50%;
+    animation: checkout-spin 800ms linear infinite;
+
+    @media (prefers-reduced-motion: reduce) { animation: none; }
+  }
+}
+
+@keyframes checkout-spin {
+  to { transform: rotate(1turn); }
+}
+
+:is(.buy-quantity, .cart-line) .cart-qty {
+  grid-area: qty;
+  justify-self: start;
+  display: inline-flex;
+  align-items: center;
+  border: 1px solid var(--muted);
+  border-radius: var(--edge-control);
+  background: var(--surface);
+  font-family: var(--font-body);
+
+  & button {
+    position: relative;
+    display: grid;
+    place-items: center;
+    width: 44px;
+    height: 44px;
+    border-radius: calc(var(--edge-control) - 1px);
+    color: var(--ink);
+    font: 600 18px/1 var(--font-body);
+    cursor: pointer;
+  }
+
+  & button:hover:not(:disabled) { background: var(--linen); }
+
+  & button:disabled {
+    background: var(--linen);
+    color: var(--muted);
+    cursor: not-allowed;
+  }
+
+  & output {
+    min-width: 30px;
+    text-align: center;
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+  }
+}
+
+:is(.detail > .backlink, .cart-continue > .text-link, .checkout-back, .direct-checkout .checkout-heading > .text-link) {
+  min-height: 44px;
+  min-width: 44px;
+  font: 600 13px/1.4 var(--font-body);
+  color: var(--muted);
+  text-decoration-color: currentColor;
+
+  &:hover:not(:disabled) { color: var(--ink); }
+}
+
+.direct-checkout .checkout-heading > .text-link {
+  justify-content: center;
+  padding-inline: 6px;
+  border-radius: var(--edge-control);
+  cursor: pointer;
+
+  &:disabled {
+    background: var(--linen);
+    text-decoration: none;
+    cursor: not-allowed;
+  }
+}
+
+:is(.buy-buttons > .add-to-cart, .buy-buttons > .buy-now, .detail-actions > .notify-buy, .cart-summary > .cart-checkout,
+    .checkout-aside > .checkout-pay, .direct-checkout .checkout-pay, .direct-checkout > .solid,
+    .checkout-aside .coupon-row > .outline, .checkout-form .coupon-row > .outline, .checkout-aside .coupon-row input, .checkout-form .coupon-row input,
+    .buy-quantity .cart-qty button, .cart-line .cart-qty button, .detail > .backlink, .cart-continue > .text-link, .checkout-back,
+    .direct-checkout .checkout-heading > .text-link):focus-visible {
+  outline: 2px solid var(--color-navy);
+  outline-offset: 2px;
+  box-shadow: 0 0 0 2px var(--color-cream);
+}
+
+.checkout-alert[data-checking="true"] { color: var(--muted); }
+
+.checkout-aside .order-totals > .checkout-discount,
+.checkout-form > .checkout-discount {
+  gap: 12px;
+  padding: 6px 9px;
+  border-radius: var(--edge-control);
+  background: var(--color-sage-soft);
+  color: var(--ink);
+  font-weight: 600;
+
+  & dt { overflow-wrap: anywhere; }
+  & dd { flex-shrink: 0; }
+}

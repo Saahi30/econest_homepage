@@ -90,6 +90,7 @@ const keyId = import.meta.env.VITE_RAZORPAY_KEY_ID;
 const testMode = typeof keyId === "string" && keyId.startsWith("rzp_test_");
 const liveMode = typeof keyId === "string" && keyId.startsWith("rzp_live_");
 const usd = new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" });
+const checkingCoupon = "Checking…";
 
 const contactFields = [
   { name: "name", label: "Full name", autoComplete: "shipping name", maxLength: 100 },
@@ -255,7 +256,7 @@ export default function RazorpayCheckout({ productId, productName, size, color, 
   async function applyCoupon() {
     const code = couponInput.trim();
     if (!code) return;
-    setCouponNote("Checking…");
+    setCouponNote(checkingCoupon);
     try {
       const email = (form.current?.elements.namedItem("email") as HTMLInputElement | null)?.value ?? "";
       const { body } = await post<{ code: string | null; discount: number; total: number }>(
@@ -354,14 +355,14 @@ export default function RazorpayCheckout({ productId, productName, size, color, 
             </label>
             <button type="button" className="outline" onClick={applyCoupon} disabled={busy || !couponInput.trim()}>Apply</button>
           </div>
-          {couponNote && <p className="checkout-alert" role="alert">{couponNote}</p>}
+          {couponNote && <p className="checkout-alert" data-checking={couponNote === checkingCoupon} role="alert">{couponNote}</p>}
           <dl className="order-totals">
             <div><dt>Subtotal</dt><dd>{usd.format(subtotal / 100)}</dd></div>
-            {applied && <div><dt>Discount ({applied.code})</dt><dd>−{usd.format(applied.discount / 100)}</dd></div>}
+            {applied && <div className="checkout-discount"><dt>Discount ({applied.code})</dt><dd>−{usd.format(applied.discount / 100)}</dd></div>}
             <div><dt>Shipping</dt><dd>Free</dd></div>
             <div className="grand"><dt>Total</dt><dd>{total === undefined ? "—" : usd.format(total / 100)}</dd></div>
           </dl>
-          <button className="solid checkout-pay" disabled={busy || finished || price === undefined}>
+          <button className="solid checkout-pay" data-busy={busy} disabled={busy || finished || price === undefined}>
             {busy ? "Opening secure payment…" : total === undefined ? "Price unavailable" : `Pay ${usd.format(total / 100)}`}
           </button>
           <p className="checkout-trust">Secure payment by Razorpay · Charged in USD · Free shipping</p>
@@ -376,7 +377,7 @@ export default function RazorpayCheckout({ productId, productName, size, color, 
       {!finished && (testMode || !showShipping) && (
         <button
           type="button"
-          className="solid disabled:opacity-60"
+          className="solid" data-busy={busy}
           onClick={() => testMode ? void pay() : setShowShipping(true)}
           disabled={busy}
         >
@@ -443,13 +444,13 @@ export default function RazorpayCheckout({ productId, productName, size, color, 
             </button>
           </div>
           {applied && (
-            <p role="status">
+            <p className="checkout-discount" role="status">
               Code {applied.code} applied: −{usd.format(applied.discount / 100)}
             </p>
           )}
-          {couponNote && <p role="alert">{couponNote}</p>}
+          {couponNote && <p className="checkout-alert" data-checking={couponNote === checkingCoupon} role="alert">{couponNote}</p>}
           <p>Free shipping. Guest checkout. You’ll be charged in USD.</p>
-          <button className="solid disabled:opacity-60" disabled={busy || price === undefined}>
+          <button className="solid checkout-pay" data-busy={busy} disabled={busy || price === undefined}>
             {busy ? "Checkout in progress…" : total === undefined ? "Price unavailable" : `Pay ${usd.format(total / 100)}`}
           </button>
         </form>
