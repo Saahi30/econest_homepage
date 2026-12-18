@@ -6,7 +6,7 @@ import {
 } from "@/data/catalog";
 import SEO from "@/components/SEO";
 import Icon from "@/components/Icon";
-import { useCart } from "@/cart/CartContext";
+import { maxQuantity, useCart } from "@/cart/CartContext";
 import { useLiveCheckout } from "@/cart/useLiveCheckout";
 
 const rank = (variant: Variant) => Number(Boolean(variant.inStock && variant.priceCents));
@@ -24,6 +24,7 @@ function Product({ product, colorWays }: { product: CatalogProduct; colorWays: C
   const [fallbackChoice, setFallbackChoice] = useState<Variant>();
   const cart = useCart();
   const [cartNote, setCartNote] = useState<{ sku: string; full: boolean }>();
+  const [quantity, setQuantity] = useState(1);
   const options = product.variants;
   const shade = params.get("shade");
   const variant = options.find((item) => item.sku && item.sku === params.get("variant"))
@@ -68,7 +69,7 @@ function Product({ product, colorWays }: { product: CatalogProduct; colorWays: C
     const added = cart.add({
       productId: product.id, sku: variant.sku, size: variant.size, color: variant.color, pack: variant.pack,
       name: product.name, image: variant.images?.[0]?.url ?? product.image,
-    });
+    }, quantity);
     setCartNote({ sku: variant.sku, full: !added });
   }
 
@@ -183,11 +184,21 @@ function Product({ product, colorWays }: { product: CatalogProduct; colorWays: C
           <div className="detail-actions">
             {canAdd && price !== undefined && (
               <div className="buy-buttons">
+                <div className="buy-quantity">
+                  <span id="quantity-label">Quantity</span>
+                  <div className="cart-qty" role="group" aria-labelledby="quantity-label">
+                    <button type="button" aria-label="Decrease quantity" disabled={quantity <= 1}
+                      onClick={() => setQuantity(quantity - 1)}>−</button>
+                    <output aria-live="polite">{quantity}</output>
+                    <button type="button" aria-label="Increase quantity" disabled={quantity >= maxQuantity}
+                      onClick={() => setQuantity(quantity + 1)}>+</button>
+                  </div>
+                </div>
                 <button type="button" className="solid add-to-cart" onClick={addToCart}>
-                  Add to cart · {formatPrice.format(price / 100)}
+                  Add to cart · {formatPrice.format((price * quantity) / 100)}
                 </button>
                 <Link className="outline buy-now" to={`/checkout?${new URLSearchParams({
-                  product: product.id, sku: variant.sku ?? "", size: variant.size, color: variant.color,
+                  product: product.id, sku: variant.sku ?? "", size: variant.size, color: variant.color, qty: String(quantity),
                 })}`}>Buy now</Link>
               </div>
             )}

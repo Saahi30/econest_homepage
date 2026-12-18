@@ -2,7 +2,7 @@ import { Link, useSearchParams } from "react-router-dom";
 import SEO from "@/components/SEO";
 import RazorpayCheckout, { type CheckoutLine } from "@/components/RazorpayCheckout";
 import { formatPrice, useCatalog } from "@/data/catalog";
-import { useCart, type CartLine } from "@/cart/CartContext";
+import { maxQuantity, useCart, type CartLine } from "@/cart/CartContext";
 import { resolveLines } from "@/cart/resolve";
 import { useLiveCheckout } from "@/cart/useLiveCheckout";
 
@@ -15,7 +15,8 @@ export default function Checkout() {
   const buyNow: CartLine | null = params.get("sku") && params.get("product")
     ? {
         productId: params.get("product")!, sku: params.get("sku")!, size: params.get("size") ?? "",
-        color: params.get("color") ?? "", quantity: 1, name: "",
+        color: params.get("color") ?? "", name: "",
+        quantity: Math.min(Math.max(Math.floor(Number(params.get("qty"))) || 1, 1), maxQuantity),
       }
     : null;
   const lines = buyNow ? [buyNow] : cart.lines;

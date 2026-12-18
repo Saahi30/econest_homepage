@@ -1778,3 +1778,6 @@
   .checkout-grid .field-city { grid-column: span 3; }
   .checkout-grid .field-region { grid-column: span 6; }
 }
+
+.buy-quantity { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 4px 0 6px; }
+.buy-quantity > span { font-size: 13px; font-weight: 600; }
