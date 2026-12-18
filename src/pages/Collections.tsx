@@ -1,7 +1,8 @@
 import { useState } from "react";
+import { Link } from "react-router-dom";
 import { motion } from "framer-motion";
 import Button from "@/components/Button";
-import { products, images } from "@/data";
+import { products, images, colorWays } from "@/data";
 import SEO from "@/components/SEO";
 
 const collectionPaletteStories = [
@@ -94,14 +95,18 @@ export default function Collections() {
                   {...imageReveal}
                   className={`order-1 lg:order-none lg:row-start-1 ${index % 2 === 0 ? "lg:col-span-6 lg:col-start-1" : "lg:col-span-6 lg:col-start-7"}`}
                 >
-                  <div className="aspect-[4/3] editorial-shape overflow-hidden">
+                  <Link
+                    to={`/product/${product.id}`}
+                    className="block aspect-[4/3] editorial-shape overflow-hidden bg-white"
+                    aria-label={product.name}
+                  >
                     <img
                       src={product.image}
                       alt={product.name}
-                      className="w-full h-full object-cover img-editorial hover:scale-105 transition-transform duration-1000"
+                      className="w-full h-full object-contain hover:scale-[1.03] transition-transform duration-1000"
                       loading={index === 0 ? "eager" : "lazy"}
                     />
-                  </div>
+                  </Link>
                 </motion.div>
                 <motion.div 
                   {...fadeUp}
@@ -123,6 +128,24 @@ export default function Collections() {
                           {feature}
                         </div>
                       ))}
+                    </div>
+                    <div className="mb-8 flex flex-wrap items-center gap-x-6 gap-y-3 text-sm text-stone">
+                      <span className="font-display text-3xl text-navy">
+                        From ${Math.min(...product.variants.map((v) => v.price)).toFixed(2)}
+                      </span>
+                      <span className="flex items-center gap-1.5">
+                        {Array.from(new Set(product.variants.map((v) => v.color))).map((c) => (
+                          <span
+                            key={c}
+                            title={c}
+                            className="h-4 w-4 rounded-full border border-taupe/50"
+                            style={{ backgroundColor: colorWays.find((w) => w.name === c)?.hex ?? "#ddd" }}
+                          />
+                        ))}
+                      </span>
+                      <span>
+                        {new Set(product.variants.map((v) => v.size)).size} sizes · {new Set(product.variants.map((v) => v.color)).size} colours
+                      </span>
                     </div>
                     <Button to={`/product/${product.id}`} variant="text">
                       View details →
