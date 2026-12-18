@@ -67,6 +67,11 @@ const freshFor = 30 * 60_000;
 const syncInterval = 4 * 60_000;
 const illustration = { url: "/images/econest-cotton-drape.webp", alt: "Cotton fabric drape illustration", illustrated: true, color: null };
 const marketMatch = (entry, market) => (entry.marketplaceId ?? entry.marketplace_id ?? market) === market;
+// Amazon listings whose size/colour attributes contradict their own title, SKU and bullet points.
+// Remove an entry once the listing is corrected in Seller Central (leaving it in is harmless).
+const listingFixes = {
+  "ECO-600TC-Light Blue-Split-King": { size: "Split King", color: "Light Blue" }, // Amazon says Twin XL / White
+};
 const normalizeSize = (value) => value
   .replace(/^split[\s-]*king$/i, "Split King")
   .replace(/^cal(?:ifornia)?\.?[\s-]*king$/i, "California King");
@@ -173,8 +178,9 @@ export function normalizeAmazonCatalog(listings, inventory, market) {
       const itemCount = Number(/\bpack of (\d+)\b/i.exec(info.itemName)?.[1] ?? attr(item, "number_of_items")?.value);
       if (Number.isSafeInteger(itemCount) && itemCount > 1) pack = itemCount;
     }
-    size = normalizeSize(size);
-    const color = normalizeColor(text(attr(item, "color")?.value)) || "As shown";
+    const fix = listingFixes[item.sku];
+    size = normalizeSize(fix?.size ?? size);
+    const color = fix?.color ?? (normalizeColor(text(attr(item, "color")?.value)) || "As shown");
     const images = picturesFor(item, market, name, color);
     const bullets = (item.attributes?.bullet_point ?? []).filter((entry) => marketMatch(entry, market))
       .map((entry) => text(entry.value)).filter(Boolean).slice(0, 4);
