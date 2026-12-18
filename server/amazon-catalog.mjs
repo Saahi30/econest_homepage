@@ -67,6 +67,9 @@ const freshFor = 30 * 60_000;
 const syncInterval = 4 * 60_000;
 const illustration = { url: "/images/econest-cotton-drape.webp", alt: "Cotton fabric drape illustration", illustrated: true, color: null };
 const marketMatch = (entry, market) => (entry.marketplaceId ?? entry.marketplace_id ?? market) === market;
+const normalizeSize = (value) => value
+  .replace(/^split[\s-]*king$/i, "Split King")
+  .replace(/^cal(?:ifornia)?\.?[\s-]*king$/i, "California King");
 const text = (value) => typeof value === "string" ? value.trim() : "";
 const brandMatch = (value) => /\beconest\s*living\b/i.test(value);
 const asinPattern = /^[A-Z0-9]{10}$/;
@@ -96,6 +99,24 @@ function picturesFor(item, market, name, color) {
   return [...urls.values()].slice(0, 4).map((url, index) => ({
     url, alt: [name, color, index ? `view ${index + 1}` : ""].filter(Boolean).join(" · "), color,
   }));
+}
+
+/**
+ * Amazon titles are keyword-stuffed ("ECONEST LIVING Luxury Egyptian Cotton King Size Sheet Set, 1000 Thread
+ * Count 6 Piece ..."). Build a short storefront name from the parts that matter instead.
+ */
+export function tidyListingName(title, category) {
+  const raw = String(title ?? "");
+  const threads = /\b(\d{3,4})\s*(?:tc\b|thread)/i.exec(raw)?.[1];
+  let kind;
+  if (category === "Fitted sheets") kind = /pillowcase/i.test(raw) ? "Fitted Sheet & Pillowcase Set" : "Fitted Sheet";
+  else if (category === "Pillowcases") kind = "Pillowcases";
+  else {
+    const pieces = /\b(\d{1,2})\s*-?\s*(?:pcs?|pieces?)\b/i.exec(raw)?.[1];
+    kind = (pieces ? pieces + "-Piece " : "") + "Sheet Set";
+  }
+  const lead = threads ? threads + " Thread Count" : /egyptian/i.test(raw) ? "Egyptian Cotton" : "";
+  return [lead, kind].filter(Boolean).join(" ");
 }
 
 export function normalizeAmazonCatalog(listings, inventory, market) {
@@ -132,7 +153,7 @@ export function normalizeAmazonCatalog(listings, inventory, market) {
     const key = parentSku || item.sku;
     const [id, name] = families[key] ?? [
       "amazon-" + Buffer.from(key).toString("base64url"),
-      text(summary(parent)?.itemName || info.itemName),
+      tidyListingName(summary(parent)?.itemName || info.itemName, category),
     ];
     const offer = item.offers?.find((entry) => marketMatch(entry, market) && entry.offerType === "B2C");
     const amount = Number(offer?.price?.amount);
@@ -152,6 +173,7 @@ export function normalizeAmazonCatalog(listings, inventory, market) {
       const itemCount = Number(/\bpack of (\d+)\b/i.exec(info.itemName)?.[1] ?? attr(item, "number_of_items")?.value);
       if (Number.isSafeInteger(itemCount) && itemCount > 1) pack = itemCount;
     }
+    size = normalizeSize(size);
     const color = normalizeColor(text(attr(item, "color")?.value)) || "As shown";
     const images = picturesFor(item, market, name, color);
     const bullets = (item.attributes?.bullet_point ?? []).filter((entry) => marketMatch(entry, market))
@@ -166,6 +188,12 @@ export function normalizeAmazonCatalog(listings, inventory, market) {
 
   const sizeOrder = ["Twin", "Twin XL", "Full", "Queen", "King", "California King", "Split King", "Standard", "Standard / Queen"];
   const products = [...groups.entries()].map(([key, product]) => {
+    // A listing that stands alone has its size and colour in the name, so cards in the shop stay distinct.
+    if (!families[key] && product.variants.length === 1) {
+      const [only] = product.variants;
+      const detail = [only.size === "One size" ? "" : only.size, only.color === "As shown" ? "" : only.color].filter(Boolean).join(", ");
+      if (detail) product.name += " – " + detail;
+    }
     if (product.category === "Fitted sheets" && product.variants.some((variant) => variant.pack)) {
       for (const variant of product.variants) variant.pack ??= 1;
     }
