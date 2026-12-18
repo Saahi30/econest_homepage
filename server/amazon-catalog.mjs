@@ -71,6 +71,7 @@ const marketMatch = (entry, market) => (entry.marketplaceId ?? entry.marketplace
 // Remove an entry once the listing is corrected in Seller Central (leaving it in is harmless).
 const listingFixes = {
   "ECO-600TC-Light Blue-Split-King": { size: "Split King", color: "Light Blue" }, // Amazon says Twin XL / White
+  "800-Bundle-Fitted-4SPC": { size: "Queen", color: "White" }, // Amazon has no size or colour set
 };
 const normalizeSize = (value) => value
   .replace(/^split[\s-]*king$/i, "Split King")
