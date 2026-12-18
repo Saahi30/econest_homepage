@@ -4,7 +4,6 @@ import {
   availabilityOf, editorialPhoto, formatPrice, shopCategory, swatchColor, useCatalog,
   type ColorWay, type Product as CatalogProduct, type Variant,
 } from "@/data/catalog";
-import RazorpayCheckout from "@/components/RazorpayCheckout";
 import SEO from "@/components/SEO";
 import Icon from "@/components/Icon";
 import { useCart } from "@/cart/CartContext";
@@ -182,10 +181,15 @@ function Product({ product, colorWays }: { product: CatalogProduct; colorWays: C
             </label>
           )}
           <div className="detail-actions">
-            <RazorpayCheckout productId={product.id} productName={product.name}
-              sku={variant.sku} size={variant.size} color={variant.color} pack={variant.pack} price={price} amazon={amazon} />
-            {canAdd && (
-              <button type="button" className="outline add-to-cart" onClick={addToCart}>Add to cart</button>
+            {canAdd && price !== undefined && (
+              <div className="buy-buttons">
+                <button type="button" className="solid add-to-cart" onClick={addToCart}>
+                  Add to cart · {formatPrice.format(price / 100)}
+                </button>
+                <Link className="outline buy-now" to={`/checkout?${new URLSearchParams({
+                  product: product.id, sku: variant.sku ?? "", size: variant.size, color: variant.color,
+                })}`}>Buy now</Link>
+              </div>
             )}
             {cartNote && cartNote.sku === variant.sku && (
               <p className="cart-note" role="status">

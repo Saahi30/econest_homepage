@@ -1,30 +1,19 @@
 import { Link } from "react-router-dom";
 import SEO from "@/components/SEO";
-import RazorpayCheckout, { type CheckoutLine } from "@/components/RazorpayCheckout";
 import { formatPrice, useCatalog } from "@/data/catalog";
 import { lineKey, maxQuantity, useCart } from "@/cart/CartContext";
+import { resolveLines } from "@/cart/resolve";
 import { useLiveCheckout } from "@/cart/useLiveCheckout";
 
 export default function Cart() {
-  const { lines, count, setQuantity, remove, clear } = useCart();
+  const { lines, count, setQuantity, remove } = useCart();
   const { products, ready } = useCatalog();
 
-  // Prices and stock always come from the live catalogue, never from what was saved when the item was added.
-  const rows = lines.map((line) => {
-    const product = products.find((item) => item.id === line.productId);
-    const variant = product?.variants.find((item) => item.sku === line.sku && item.size === line.size && item.color === line.color);
-    const unit = variant?.inStock ? variant.priceCents : undefined;
-    return { line, product, variant, unit, available: unit !== undefined };
-  });
+  const rows = resolveLines(lines, products);
   const unavailable = ready ? rows.filter((row) => !row.available).length : 0;
   const subtotal = rows.reduce((sum, row) => sum + (row.unit ?? 0) * row.line.quantity, 0);
   const amazon = rows.some((row) => row.product?.source === "amazon");
   const liveCheckout = useLiveCheckout(amazon);
-  const items: CheckoutLine[] = rows.flatMap(({ line, product }) => product ? [{
-    productId: line.productId, sku: line.sku, size: line.size, color: line.color,
-    quantity: line.quantity, name: product.name, pack: line.pack,
-  }] : []);
-
   return (
     <section className="store shop-section cart-page">
       <SEO title="Your cart | Econest Living" description="Review the items in your cart and check out." />
@@ -40,11 +29,10 @@ export default function Cart() {
       ) : (
         <div className="cart-layout">
           <ul className="cart-lines" aria-label={`${count} ${count === 1 ? "item" : "items"} in your cart`}>
-            {rows.map(({ line, product, variant, unit, available }) => {
+            {rows.map(({ line, product, unit, image, available }) => {
               const key = lineKey(line);
               const name = product?.name ?? line.name;
               const link = `/product/${line.productId}?variant=${encodeURIComponent(line.sku)}`;
-              const image = variant?.images?.[0]?.url ?? product?.image ?? line.image;
               return (
                 <li key={key} className={available ? "cart-line" : "cart-line is-unavailable"}>
                   <Link to={link} className="cart-line-photo" tabIndex={-1} aria-hidden="true">
@@ -83,11 +71,7 @@ export default function Cart() {
             {unavailable > 0 ? (
               <p role="alert">Remove the {unavailable === 1 ? "item that is" : "items that are"} no longer available to check out.</p>
             ) : liveCheckout ? (
-              <RazorpayCheckout
-                productId="cart" productName="Your cart" size="" color=""
-                price={subtotal > 0 ? subtotal : undefined}
-                amazon={amazon} items={items} inline onPaid={clear}
-              />
+              <Link className="solid cart-checkout" to="/checkout">Checkout · {formatPrice.format(subtotal / 100)}</Link>
             ) : (
               <p>Checkout is temporarily unavailable. Please try again shortly.</p>
             )}

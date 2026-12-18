@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { useNavigate } from "react-router-dom";
 import { shippingCountries } from "@/data/checkout.mjs";
 import { postalAutofill } from "@/utils/postal";
@@ -82,11 +82,14 @@ type Product = {
   inline?: boolean;
   /** Called once the payment is confirmed, just before the order page opens. */
   onPaid?: () => void;
+  /** "page": a full checkout page, delivery details on the left and the order summary (this node) on the right. */
+  layout?: "page";
+  summary?: ReactNode;
 };
 const keyId = import.meta.env.VITE_RAZORPAY_KEY_ID;
 const testMode = typeof keyId === "string" && keyId.startsWith("rzp_test_");
 const liveMode = typeof keyId === "string" && keyId.startsWith("rzp_live_");
-const usd = new Intl.NumberFormat("en-GB", { style: "currency", currency: "USD" });
+const usd = new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" });
 
 const contactFields = [
   { name: "name", label: "Full name", autoComplete: "shipping name", maxLength: 100 },
@@ -108,7 +111,7 @@ type Saved = {
 };
 type Applied = { code: string; discount: number; total: number };
 
-export default function RazorpayCheckout({ productId, productName, size, color, price, sku, pack, amazon, items, inline = false, onPaid }: Product) {
+export default function RazorpayCheckout({ productId, productName, size, color, price, sku, pack, amazon, items, inline = false, onPaid, layout, summary }: Product) {
   const lines: CheckoutLine[] = items ?? [{ productId, sku, size, color, quantity: 1, name: productName, pack }];
   const orderItems = lines.map(({ productId, sku, size, color, quantity }) => ({ productId, sku, size, color, quantity }));
   const linesKey = JSON.stringify(orderItems);
@@ -116,7 +119,7 @@ export default function RazorpayCheckout({ productId, productName, size, color, 
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
   const [liveEnabled, setLiveEnabled] = useState(false);
-  const [showShipping, setShowShipping] = useState(inline);
+  const [showShipping, setShowShipping] = useState(inline || layout === "page");
   const [finished, setFinished] = useState(false);
   const [account, setAccount] = useState<{ name: string; email: string; phone: string } | null>(null);
   const [saved, setSaved] = useState<Saved[]>([]);
@@ -287,6 +290,85 @@ export default function RazorpayCheckout({ productId, productName, size, color, 
       return;
     }
     if (!busy && price !== undefined) void pay(Object.fromEntries(new FormData(event.currentTarget)));
+  }
+
+  if (layout === "page") {
+    const fieldFor = (wanted: string) => {
+      const { name, label, ...input } = [...contactFields, ...placeFields].find((f) => f.name === wanted)!;
+      return (
+        <label key={name + prefillKey} className={`field-${name}`}>
+          {label}
+          <input name={name} {...input} defaultValue={prefill[name]} required />
+        </label>
+      );
+    };
+    const subtotal = price ?? 0;
+    return (
+      <form className="checkout-page-form" onSubmit={submitShipping} ref={form} {...postalAutofill(autofillNames)}>
+        <div className="checkout-main">
+          <fieldset disabled={busy || finished} className="checkout-section">
+            <legend>Contact</legend>
+            <p className="checkout-hint">We’ll send your order confirmation and tracking here.</p>
+            <div className="checkout-grid">
+              {fieldFor("email")}
+              {fieldFor("phone")}
+            </div>
+          </fieldset>
+          <fieldset disabled={busy || finished} className="checkout-section">
+            <legend>Delivery</legend>
+            {saved.length > 1 && (
+              <label className="field-saved">
+                Saved address
+                <select value={chosen} onChange={(e) => setChosen(Number(e.target.value))}>
+                  {saved.map((a) => <option key={a.id} value={a.id}>{a.label}</option>)}
+                </select>
+              </label>
+            )}
+            <div className="checkout-grid">
+              {fieldFor("name")}
+              <label key={"country" + prefillKey} className="field-country">
+                Country
+                <select name="country" autoComplete="shipping country" required defaultValue={address?.country || "US"}>
+                  {shippingCountries.filter(({ code }) => !amazon || code === "US").map(({ code, name }) => <option key={code} value={code}>{name}</option>)}
+                </select>
+              </label>
+              {fieldFor("address")}
+              {fieldFor("postalCode")}
+              {fieldFor("city")}
+              {fieldFor("region")}
+            </div>
+          </fieldset>
+        </div>
+
+        <aside className="checkout-aside" aria-label="Order summary">
+          <h2>Order summary</h2>
+          {summary}
+          <div className="coupon-row">
+            <label>
+              Discount code
+              <input
+                value={couponInput}
+                onChange={(e) => { setCouponInput(e.target.value); setApplied(null); }}
+                maxLength={32} autoCapitalize="characters" spellCheck={false} disabled={busy}
+              />
+            </label>
+            <button type="button" className="outline" onClick={applyCoupon} disabled={busy || !couponInput.trim()}>Apply</button>
+          </div>
+          {couponNote && <p className="checkout-alert" role="alert">{couponNote}</p>}
+          <dl className="order-totals">
+            <div><dt>Subtotal</dt><dd>{usd.format(subtotal / 100)}</dd></div>
+            {applied && <div><dt>Discount ({applied.code})</dt><dd>−{usd.format(applied.discount / 100)}</dd></div>}
+            <div><dt>Shipping</dt><dd>Free</dd></div>
+            <div className="grand"><dt>Total</dt><dd>{total === undefined ? "—" : usd.format(total / 100)}</dd></div>
+          </dl>
+          <button className="solid checkout-pay" disabled={busy || finished || price === undefined}>
+            {busy ? "Opening secure payment…" : total === undefined ? "Price unavailable" : `Pay ${usd.format(total / 100)}`}
+          </button>
+          <p className="checkout-trust">Secure payment by Razorpay · Charged in USD · Free shipping</p>
+          {message && <p className="checkout-alert" role="status">{message}</p>}
+        </aside>
+      </form>
+    );
   }
 
   return (
