@@ -17,7 +17,7 @@ const questions = [
   ],
   [
     "Where can I find my order?",
-    "Use Track order for purchases made on Econest Living. Orders placed on Amazon appear in your Amazon order history.",
+    "Use Track order with your order reference and email. Orders placed while signed in also appear in your account.",
   ],
 ];
 export default function Contact() {

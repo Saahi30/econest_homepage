@@ -78,7 +78,7 @@ export function useCatalog(): Catalog {
 export const formatPrice = new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" });
 
 export function startingPriceLabel(product: Product): string {
-  const available = product.variants.filter((variant) => variant.inStock || variant.amazonAvailable);
+  const available = product.variants.filter((variant) => variant.inStock);
   const prices = available.flatMap((variant) =>
     variant.priceCents === undefined ? [] : [variant.priceCents],
   );
@@ -87,12 +87,11 @@ export function startingPriceLabel(product: Product): string {
   return "View options";
 }
 
-export type Availability = "in-stock" | "amazon" | "sold-out" | "updating";
+export type Availability = "in-stock" | "sold-out" | "updating";
 
-/** in-stock: buyable here. amazon: buyable only on Amazon. sold-out: unavailable everywhere. */
+/** Orders are placed and paid on this site, so a variant is buyable only when it is in stock. */
 export function availabilityOf(variant: Variant): Availability {
   if (variant.inStock) return "in-stock";
-  if (variant.amazonAvailable) return "amazon";
   return variant.inStock === null ? "updating" : "sold-out";
 }
 

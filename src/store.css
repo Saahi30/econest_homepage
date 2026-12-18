@@ -1572,7 +1572,7 @@
 .detail-actions:empty { display: none; }
 .detail-actions .direct-checkout > .solid,
 .detail-actions .checkout-form > .solid { width: 100%; min-height: 50px; }
-.amazon-buy {
+.notify-buy {
   min-height: 50px;
   display: flex;
   justify-content: center;
@@ -1585,9 +1585,7 @@
   font-size: 14px;
   font-weight: 700;
 }
-.amazon-buy:hover { background: #483323; }
-.direct-checkout + .amazon-buy { color: var(--brown); background: transparent; }
-.direct-checkout + .amazon-buy:hover { background: var(--linen); }
+.notify-buy:hover { background: #483323; }
 .direct-checkout p:empty { display: none; }
 .checkout-form { padding: 18px; border: 1px solid var(--rule); border-radius: var(--edge-card); background: var(--surface); }
 .checkout-form fieldset { max-width: none; margin: 16px 0; }

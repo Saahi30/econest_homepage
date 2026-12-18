@@ -238,14 +238,6 @@ export default function Account() {
                 ) : (
                   <p>Orders placed while signed in will appear here.</p>
                 )}
-                <a
-                  className="text-link"
-                  href="https://www.amazon.com/gp/your-account/order-history"
-                  target="_blank"
-                  rel="noreferrer"
-                >
-                  View your orders on Amazon ↗
-                </a>
               </>
             )}
             {tab === "Addresses" && (

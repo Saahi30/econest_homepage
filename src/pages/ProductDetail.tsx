@@ -8,10 +8,10 @@ import RazorpayCheckout from "@/components/RazorpayCheckout";
 import SEO from "@/components/SEO";
 import Icon from "@/components/Icon";
 
-const rank = (variant: Variant) => Number(Boolean(variant.inStock && variant.priceCents)) * 2 + Number(Boolean(variant.amazonAvailable));
+const rank = (variant: Variant) => Number(Boolean(variant.inStock && variant.priceCents));
 
 const soldOut = (variants: Variant[]) => variants.every((item) => availabilityOf(item) === "sold-out");
-const statusText = { "in-stock": "In stock", amazon: "Available on Amazon", "sold-out": "Sold out", updating: "Stock updating" } as const;
+const statusText = { "in-stock": "In stock", "sold-out": "Sold out", updating: "Stock updating" } as const;
 
 function preferred(variants: Variant[]) {
   return variants.reduce<Variant | undefined>((best, item) => !best || rank(item) > rank(best) ? item : best, undefined);
@@ -34,7 +34,6 @@ function Product({ product, colorWays }: { product: CatalogProduct; colorWays: C
   const colors = [...new Set(samePack.map((item) => item.color))];
   const price = variant.inStock ? variant.priceCents : undefined;
   const amazon = product.source === "amazon";
-  const amazonLink = amazon && variant.asin ? `https://www.amazon.com/dp/${variant.asin}` : undefined;
   const photos = variant.images ?? [
     ...product.images.filter((item) => item.color === variant.color),
     ...product.images.filter((item) => !item.color),
@@ -170,13 +169,9 @@ function Product({ product, colorWays }: { product: CatalogProduct; colorWays: C
           <div className="detail-actions">
             <RazorpayCheckout productId={product.id} productName={product.name}
               sku={variant.sku} size={variant.size} color={variant.color} pack={variant.pack} price={price} amazon={amazon} />
-            {status === "sold-out" ? (
-              <a className="amazon-buy" href={notifyLink}>
+            {status === "sold-out" && (
+              <a className="notify-buy" href={notifyLink}>
                 Email me when it's back <Icon name="arrow" size={18} />
-              </a>
-            ) : amazonLink && (
-              <a className="amazon-buy" href={amazonLink} target="_blank" rel="noopener noreferrer">
-                {variant.amazonAvailable ? "Shop on Amazon" : "View on Amazon"} <Icon name="arrow" size={18} />
               </a>
             )}
           </div>
